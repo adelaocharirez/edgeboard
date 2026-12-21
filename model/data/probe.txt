@@ -1,0 +1,11 @@
+stats.nba.com: FAILED ReadTimeout after 25.1s
+cdn.nba.com schedule: HTTP 403 in 0.2s, 425 bytes
+cdn.nba.com boxscore old 0021700001: HTTP 403 in 0.1s, 443 bytes
+cdn.nba.com boxscore old 0022000001: HTTP 403 in 0.2s, 443 bytes
+cdn.nba.com boxscore old 0022300001: HTTP 403 in 0.2s, 443 bytes
+ESPN scoreboard recent: HTTP 200 in 0.3s, 98,249 bytes
+ESPN summary recent: HTTP 200 in 0.3s, 491,901 bytes
+  ESPN box labels: ['MIN', 'PTS', 'FG', '3PT', 'FT', 'REB', 'AST', 'TO', 'STL', 'BLK', 'OREB', 'DREB', 'PF', '+/-']
+ESPN scoreboard 2017: HTTP 200 in 0.1s, 151,910 bytes
+ESPN summary 2017: HTTP 200 in 0.1s, 387,320 bytes
+  2017 box players: 13
