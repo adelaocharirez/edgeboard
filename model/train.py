@@ -26,13 +26,26 @@ from features import GROUPS, ALL_FEATURES, STATS
 
 HERE = Path(__file__).parent
 DATA, RES = HERE / "data", HERE / "results"
-TRAIN, VAL, TEST = [2019, 2020, 2021, 2022], [2023], [2024, 2025]
+TRAIN, VAL, TEST = [2017, 2018, 2019, 2020, 2021, 2022], [2023], [2024, 2025]
 BREAKEVEN = {"6-pick Flex": .542, "5-pick Flex": .550, "2-pick Power": .577}
 # Assumed payouts for the simulation only; PrizePicks changes these, update as needed.
 FLEX6 = {6: 25, 5: 2, 4: .4}
 POWER2 = 3.0
 PARAMS = dict(learning_rate=.05, num_leaves=31, min_child_samples=80, subsample=.8, subsample_freq=1,
               colsample_bytree=.8, reg_lambda=1.0, n_estimators=400, verbose=-1, n_jobs=2)
+
+
+def proxy_lines(df):
+    """Until real historical lines exist (your PrizePicks history), build stand-in lines the way a
+    simple book would: 60% last-10 average + 40% season average, set at the half point.
+    Real books are sharper, so hit rates against these are optimistic; calibration is still real."""
+    rows = []
+    base = df[(df.gp >= 5) & (df.min_l10 >= 20)]
+    for st in STATS:
+        est = .6 * base[f"{st}_l10"] + .4 * base[f"{st}_szn"]
+        line = (est.round() - .5).where(est.round() - .5 >= .5)
+        rows.append(pd.DataFrame({"game_id": base.game_id, "player_id": base.player_id, "stat": st, "line": line}).dropna())
+    return pd.concat(rows, ignore_index=True)
 
 
 def fit_models(df, feats):
@@ -145,7 +158,7 @@ def importance(df, props_test, ks, base_ll):
         share["minutes_model"] += sv[X.index("pred_min")] / tot / len(STATS)
     shap_share = {k: round(v, 4) for k, v in sorted(share.items(), key=lambda x: -x[1])}
     # ablation: retrain without each group, how much worse do the over/under probabilities get?
-    lines = pd.read_csv(DATA / "lines.csv")
+    lines = pd.read_csv(DATA / "lines.csv") if (DATA / "lines.csv").exists() else proxy_lines(df)
     abl = {}
     for g, cols in GROUPS.items():
         f = [c for c in feats if c not in cols]
@@ -190,7 +203,9 @@ def main():
     df = pd.read_parquet(DATA / "features.parquet")
     df = df[df.season.isin(TRAIN + VAL + TEST)].reset_index(drop=True)
     df["date"] = df.date.astype(str)
-    lines = pd.read_csv(DATA / "lines.csv")
+    lines = pd.read_csv(DATA / "lines.csv") if (DATA / "lines.csv").exists() else proxy_lines(df)
+    lines["game_id"] = lines.game_id.astype(df.game_id.dtype)
+    print(f"{len(lines):,} prop lines ({'real' if (DATA / 'lines.csv').exists() else 'proxy'})")
     print("training minutes + stat models ...")
     df, mmod, smods = fit_models(df, ALL_FEATURES)
     val, test = df[df.season.isin(VAL)], df[df.season.isin(TEST)]
@@ -201,7 +216,7 @@ def main():
     iso = IsotonicRegression(out_of_bounds="clip", y_min=.02, y_max=.98).fit(pv.p_raw, pv.over)
     pt = attach_lines(test, lines, ks)
     pt["p_over"] = iso.predict(pt.p_raw)
-    print("evaluating on untouched 2024-2025 ...")
+    print("evaluating on untouched test seasons ...")
     res, scored = evaluate(pt)
     res["minutes_mae_model"] = round(min_mae, 2)
     res["minutes_mae_last10avg"] = round(min_mae_base, 2)
