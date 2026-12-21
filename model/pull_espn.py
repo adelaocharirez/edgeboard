@@ -42,22 +42,33 @@ def current_start_year():
     return t.year if t.month >= 9 else t.year - 1
 
 
+def day_events(d):
+    """Finished regular-season games on one date (ESPN accepts single dates, not ranges)."""
+    sb = get(f"{BASE}/scoreboard?dates={d:%Y%m%d}", tries=2)
+    if sb is None:
+        return None
+    out = {}
+    for e in sb.get("events", []):
+        comp = e["competitions"][0]
+        if e.get("season", {}).get("type") != 2 or not comp["status"]["type"].get("completed"):
+            continue
+        day = pd.Timestamp(e["date"]).tz_convert("America/New_York").date().isoformat()
+        teams = {c["homeAway"]: c["team"]["abbreviation"] for c in comp["competitors"]}
+        out[e["id"]] = (day, teams.get("home"), teams.get("away"))
+    return out
+
+
 def season_events(y):
-    """Finished regular-season games of the season starting in year y."""
+    """Finished regular-season games of the season starting in year y (Oct .. Aug covers the 2020 bubble)."""
+    days = [d.date() for d in pd.date_range(f"{y}-10-01", f"{y + 1}-08-31") if d.date() < date.today()]
+    with ThreadPoolExecutor(12) as ex:
+        res = list(ex.map(day_events, days))
+    failed = sum(r is None for r in res)
+    if failed > len(days) * .2:
+        raise RuntimeError(f"ESPN scoreboard failed on {failed} of {len(days)} days")
     events = {}
-    for k in range(11):                                   # Oct .. Aug (covers the 2020 bubble)
-        yy, mm = (y, 10 + k) if k < 3 else (y + 1, k - 2)
-        if date(yy, mm, 1) > date.today():
-            break
-        end = (pd.Timestamp(yy, mm, 1) + pd.offsets.MonthEnd(0)).strftime("%Y%m%d")
-        sb = get(f"{BASE}/scoreboard?dates={yy}{mm:02d}01-{end}&limit=1000")
-        for e in (sb or {}).get("events", []):
-            comp = e["competitions"][0]
-            if e.get("season", {}).get("type") != 2 or not comp["status"]["type"].get("completed"):
-                continue
-            day = pd.Timestamp(e["date"]).tz_convert("America/New_York").date().isoformat()
-            teams = {c["homeAway"]: c["team"]["abbreviation"] for c in comp["competitors"]}
-            events[e["id"]] = (day, teams.get("home"), teams.get("away"))
+    for r in res:
+        events.update(r or {})
     return events
 
 
@@ -139,7 +150,10 @@ def pull_season(y):
 def main():
     CACHE.mkdir(parents=True, exist_ok=True)
     cur = current_start_year()
-    years = [cur] if "--current" in sys.argv else range(FIRST, cur + 1)
+    probe = day_events(date(2025, 11, 1))
+    if not probe:
+        sys.exit("ESPN scoreboard isn't answering as expected; stopping early.")
+    years = [cur] if "--current" in sys.argv else range(cur, FIRST - 1, -1)   # newest first
     for y in years:
         if y < cur and (CACHE / f"{y}.csv").exists() and "--refresh" not in sys.argv:
             print(f"{y}-{str(y + 1)[-2:]}: cached")
