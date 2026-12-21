@@ -1,0 +1,112 @@
+[
+  {
+    "player": "Player 136",
+    "team": "T10",
+    "opp": "T11",
+    "stat": "pra",
+    "line": 24.5,
+    "side": "under",
+    "projection": 16.3,
+    "hit_pct": 64.7,
+    "result": 0
+  },
+  {
+    "player": "Player 138",
+    "team": "T10",
+    "opp": "T11",
+    "stat": "pra",
+    "line": 25.5,
+    "side": "under",
+    "projection": 16.0,
+    "hit_pct": 64.7,
+    "result": 1
+  },
+  {
+    "player": "Player 130",
+    "team": "T10",
+    "opp": "T11",
+    "stat": "pra",
+    "line": 31.5,
+    "side": "under",
+    "projection": 24.0,
+    "hit_pct": 63.5,
+    "result": 0
+  },
+  {
+    "player": "Player 137",
+    "team": "T10",
+    "opp": "T11",
+    "stat": "fg3m",
+    "line": 1.5,
+    "side": "under",
+    "projection": 0.8,
+    "hit_pct": 63.5,
+    "result": 1
+  },
+  {
+    "player": "Player 145",
+    "team": "T11",
+    "opp": "T10",
+    "stat": "ast",
+    "line": 3.5,
+    "side": "under",
+    "projection": 2.3,
+    "hit_pct": 63.3,
+    "result": 1
+  },
+  {
+    "player": "Player 132",
+    "team": "T10",
+    "opp": "T11",
+    "stat": "fg3m",
+    "line": 1.5,
+    "side": "under",
+    "projection": 0.9,
+    "hit_pct": 63.3,
+    "result": 1
+  },
+  {
+    "player": "Player 149",
+    "team": "T11",
+    "opp": "T10",
+    "stat": "pra",
+    "line": 21.5,
+    "side": "under",
+    "projection": 16.7,
+    "hit_pct": 63.3,
+    "result": 1
+  },
+  {
+    "player": "Player 157",
+    "team": "T12",
+    "opp": "T19",
+    "stat": "pts",
+    "line": 22.5,
+    "side": "under",
+    "projection": 17.3,
+    "hit_pct": 63.3,
+    "result": 0
+  },
+  {
+    "player": "Player 250",
+    "team": "T19",
+    "opp": "T12",
+    "stat": "reb",
+    "line": 5.5,
+    "side": "under",
+    "projection": 3.8,
+    "hit_pct": 63.3,
+    "result": 0
+  },
+  {
+    "player": "Player 151",
+    "team": "T11",
+    "opp": "T10",
+    "stat": "ast",
+    "line": 2.5,
+    "side": "under",
+    "projection": 1.7,
+    "hit_pct": 63.0,
+    "result": 0
+  }
+]

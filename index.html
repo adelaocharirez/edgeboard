@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Edge Board</title>
+<meta name="claude:search" content="A mobile-first NBA player prop hub that ranks the ten over/under picks most likely to hit, with hit probability, model projection versus the line, and the reasons behind each pick. Tabs cover goblin and demon lines, correlated pairs, a model calibration check and a pick history upload. Bold sports-app look with condensed headings and orange accents, similar to a prop research tool or betting analytics dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#0f1114);--card:light-dark(#fff,#181b20);--ink:light-dark(#14161a,#eef0f3);--mute:light-dark(#5d636c,#9aa1ab);--line:light-dark(#e3e0da,#2a2e35);--acc:#f2611d;--over:light-dark(#1557d0,#5b93ff);--under:light-dark(#c2410c,#ff8a4c);--hero:#14161a;--good:light-dark(#0f7a4a,#3ccf8e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.cond{font-family:"Barlow Condensed",Impact,sans-serif;letter-spacing:.2px;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--hero);color:#fff;padding:22px 0 0;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-120px;top:-120px;width:380px;height:380px;border-radius:50%;border:2px solid #ffffff14;box-shadow:0 0 0 60px #ffffff08,0 0 0 120px #ffffff05}
+.brand{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:10px}
+.logo svg{flex:none}
+.logo h1{font-size:30px;font-weight:800}
+.slate{font-size:13px;color:#c9ced6;background:#ffffff12;border-radius:99px;padding:6px 12px;white-space:nowrap}
+.headline{margin:18px 0 6px;font-size:clamp(34px,8vw,52px);font-weight:800;max-width:14ch}
+.sub{color:#c9ced6;margin:0 0 16px;max-width:60ch;font-size:15px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:18px;position:relative;z-index:1}
+.kpi{background:#ffffff0f;border-radius:14px;padding:12px}
+.kpi b{display:block;font:800 30px/1 "Barlow Condensed",sans-serif;color:#fff}
+.kpi span{font-size:12.5px;color:#b8bec7}
+.kpi b em{font-style:normal;color:var(--acc)}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;position:relative;z-index:1}
+.tabs a{flex:none;color:#c9ced6;text-decoration:none;font-weight:600;font-size:14.5px;padding:12px 14px;border-bottom:3px solid transparent;min-height:44px}
+.tabs a[aria-current=page]{color:#fff;border-color:var(--acc)}
+.demo{background:var(--acc);color:#fff;font-size:13px;font-weight:600;text-align:center;padding:7px 12px}
+</style>
+<header class="hero">
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo">
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#f2611d"/><path d="M2 17h30M17 2v30M6.5 6.5c5 5 5 16 0 21M27.5 6.5c-5 5-5 16 0 21" stroke="#14161a" stroke-width="2" fill="none"/></svg>
+        <h1>Edge Board</h1>
+      </div>
+      <span class="slate">Sample slate · 7 games</span>
+    </div>
+    <h2 class="headline">Tonight's 10 best spots</h2>
+    <p class="sub">Every pick ranked by the model's hit chance, with the projection against the PrizePicks line and the reasons it likes the play.</p>
+    <div class="kpis" id="kpis"></div>
+    <nav class="tabs" id="tabs">
+      <a href="#top10">Top 10</a><a href="#specials">Goblins & demons</a><a href="#combos">Correlations</a><a href="#model">Model check</a><a href="#history">Your history</a>
+    </nav>
+  </div>
+</header>
+<div class="demo">Sample numbers to show the layout. Not real lines or projections, so don't bet off this yet.</div>
+
+<style>
+main{padding:18px 0 40px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 14px;font-size:14px;font-weight:600;min-height:40px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.be{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--mute)}
+select{font:inherit;font-size:16px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:42px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px}
+.pick{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.top{display:flex;gap:12px;align-items:flex-start}
+.rk{flex:none;width:34px;height:34px;border-radius:10px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font:800 19px "Barlow Condensed",sans-serif}
+.who{flex:1}
+.who h3{font-size:23px;font-weight:700}
+.who small{color:var(--mute);font-size:13px}
+.pct{text-align:end}
+.pct b{font:800 34px/1 "Barlow Condensed",sans-serif;display:block}
+.pct small{font-size:12px;color:var(--mute)}
+.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tag{font:700 14px "Barlow Condensed",sans-serif;letter-spacing:.6px;padding:4px 10px;border-radius:7px;color:#fff}
+.tag.o{background:var(--over)}.tag.u{background:var(--under)}
+.stat{font-weight:600}
+.meter{height:8px;background:var(--line);border-radius:9px;position:relative;overflow:visible}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:9px;background:var(--acc)}
+.meter s{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);opacity:.55}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:12.5px;color:var(--mute)}
+.nums b{display:block;color:var(--ink);font-size:17px;font-weight:700}
+.nums .g{color:var(--good)}
+.why{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.why li{font-size:12.5px;background:var(--bg);border-radius:8px;padding:5px 9px}
+.more{background:none;border:0;border-top:1px solid var(--line);padding:10px 0 0;text-align:start;font-weight:600;font-size:14px;color:var(--acc);min-height:44px}
+.detail{display:none;border-top:1px solid var(--line);padding-top:10px}
+.pick.open .detail{display:block}
+.detail h4{margin:0 0 8px;font-size:13px;color:var(--mute);font-weight:600}
+.l10{display:flex;align-items:flex-end;gap:4px;height:96px;position:relative;margin-bottom:6px}
+.l10 div{flex:1;border-radius:4px 4px 0 0;position:relative}
+.l10 div span{position:absolute;top:-17px;left:0;right:0;text-align:center;font-size:10.5px;color:var(--mute)}
+.l10 hr{position:absolute;left:0;right:0;margin:0;border:0;border-top:2px dashed var(--ink);opacity:.5}
+.ctx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;font-size:13px;margin-top:12px}
+.ctx span{color:var(--mute)}
+.note{font-size:12.5px;color:var(--mute);margin:12px 0 0}
+</style>
+<main class="wrap">
+  <section id="v-top10" class="view">
+    <div class="bar">
+      <div class="chips" id="chips"></div>
+      <label class="be">Entry
+        <select id="entry">
+          <option value="54.2">6-pick Flex · ~54% breakeven</option>
+          <option value="55.0">5-pick Flex · ~55% breakeven</option>
+          <option value="57.7">2-pick Power · ~58% breakeven</option>
+        </select>
+      </label>
+    </div>
+    <div class="grid" id="board"></div>
+    <p class="note">The black tick on each bar is the breakeven for the entry you picked. "Edge" is how far the hit chance clears it.</p>
+  </section>
+
+<style>
+.sec h2{font-size:30px;font-weight:800;margin:4px 0 6px}
+.sec>p{color:var(--mute);margin:0 0 14px;max-width:62ch}
+.rows{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:13px 14px;border-top:1px solid var(--line);align-items:center}
+.row:first-child{border-top:0}
+.row b{font-weight:700}
+.row small{color:var(--mute);font-size:13px;grid-column:1}
+.row .r{grid-row:1/3;grid-column:2;text-align:end;font:800 26px/1 "Barlow Condensed",sans-serif}
+.row .r small{display:block;font:500 11.5px Inter,sans-serif;color:var(--mute)}
+.badge{font:700 12px "Barlow Condensed",sans-serif;letter-spacing:.6px;padding:2px 7px;border-radius:6px;margin-inline-end:6px;color:#fff;vertical-align:2px}
+.gob{background:#0f7a4a}.dem{background:#9b1c1c}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.cal{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.crow{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.5em;gap:10px;align-items:center;font-size:13.5px;margin:10px 0}
+.track{height:22px;background:var(--bg);border-radius:6px;position:relative}
+.track i{position:absolute;inset:0 auto 0 0;background:var(--acc);border-radius:6px;opacity:.9}
+.track s{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--ink);border-radius:2px}
+.big{font:800 46px/1 "Barlow Condensed",sans-serif}
+.big em{font-style:normal;color:var(--good)}
+.drop{border:2px dashed var(--line);border-radius:18px;padding:28px 16px;text-align:center;background:var(--card)}
+.drop label{display:inline-block;margin-top:12px;background:var(--ink);color:var(--bg);font-weight:700;border-radius:12px;padding:12px 20px;cursor:pointer}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.steps{display:grid;gap:10px;margin-top:16px;padding:0;list-style:none;counter-reset:s}
+.steps li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px 12px 50px;position:relative;font-size:14.5px}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:14px;top:12px;width:24px;height:24px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font:700 14px Inter}
+</style>
+  <section id="v-specials" class="view sec" hidden>
+    <h2>Goblins & demons</h2>
+    <p>Kept off the main board on purpose. A goblin hits more often but pays less, and a demon pays more but hits less, so they're ranked here on their own.</p>
+    <div class="rows" id="specials"></div>
+  </section>
+
+  <section id="v-combos" class="view sec" hidden>
+    <h2>Props that hit together</h2>
+    <p>Pairs whose results moved together over the last two seasons. A positive correlation means when one hits, the other usually does too, which strengthens an entry that has both.</p>
+    <div class="rows" id="combos"></div>
+  </section>
+
+  <section id="v-model" class="view sec" hidden>
+    <h2>Does the model tell the truth?</h2>
+    <p>Every past pick is grouped by the hit chance the model gave it. The orange bar is how often those picks actually hit; the black tick is what the model promised. Close together means you can trust the percentages.</p>
+    <div class="two">
+      <div class="cal" id="cal"></div>
+      <div class="cal">
+        <div class="big" id="calTot"></div>
+        <p class="note" style="margin-top:6px">Sample backtest. Once real data is connected, this is computed from seasons the model never trained on.</p>
+        <div id="byStat" style="margin-top:14px"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-history" class="view sec" hidden>
+    <h2>Your PrizePicks history</h2>
+    <p>Drop in your past picks and the hub will score them against the model, showing where your instincts already win and where the model would have saved you.</p>
+    <div class="drop">
+      <div class="cond" style="font-size:24px;font-weight:700">Upload a CSV or screenshots</div>
+      <div class="note" style="margin:4px 0 0">Player, stat, line, over/under, result</div>
+      <label for="up">Choose files</label><input id="up" type="file" multiple accept=".csv,image/*">
+      <div id="upMsg" class="note"></div>
+    </div>
+    <ol class="steps">
+      <li>Your picks become a dataset: hit rate by player, stat type and over vs under.</li>
+      <li>The model re-runs every one of those games and shows what it would have picked.</li>
+      <li>The board starts weighting the spots where you two already have an edge.</li>
+    </ol>
+  </section>
+</main>
+
+<script>
+{
+const P=[
+ {n:"Jayson Tatum",t:"BOS",o:"vs CHA",s:"Rebounds",l:9.5,p:11.8,side:"o",pct:71,min:"37.9",rest:"2 days",why:["Opp bottom-5 in defensive rebounding","Starting center out","38+ min in 4 straight"]},
+ {n:"Nikola Jokić",t:"DEN",o:"@ UTA",s:"Assists",l:9.5,p:11.2,side:"o",pct:68,min:"35.4",rest:"1 day",why:["Opp allows most assists to centers","Pace +3.1 vs his average","Hit in 8 of last 10"]},
+ {n:"Jalen Brunson",t:"NYK",o:"@ MIA",s:"Points",l:28.5,p:25.1,side:"u",pct:66,min:"33.8",rest:"Back-to-back",why:["2nd night of back-to-back","Miami slowest pace in league","Minutes down 3.2 last 5"]},
+ {n:"Victor Wembanyama",t:"SAS",o:"vs POR",s:"Blocks",l:3.5,p:4.4,side:"o",pct:64,min:"32.6",rest:"2 days",why:["Opp most shots at rim","Blocks over in 7 of 10","Fully rested"]},
+ {n:"Shai Gilgeous-Alexander",t:"OKC",o:"vs SAC",s:"Pts+Ast",l:37.5,p:40.3,side:"o",pct:63,min:"34.1",rest:"2 days",why:["Opp bottom-3 defense vs guards","Usage up with wing out","Line 2.6 below his average"]},
+ {n:"Anthony Edwards",t:"MIN",o:"@ PHX",s:"3-Pointers",l:3.5,p:2.7,side:"u",pct:62,min:"35.0",rest:"Back-to-back",why:["3 games in 4 nights","Opp top-5 vs threes","Shooting 29% from 3 last 6"]},
+ {n:"Cade Cunningham",t:"DET",o:"vs WAS",s:"PRA",l:41.5,p:44.6,side:"o",pct:61,min:"36.2",rest:"1 day",why:["Opp worst defense in league","Projected close game","Usage 33% last 5"]},
+ {n:"Alperen Şengün",t:"HOU",o:"vs MEM",s:"Rebounds",l:10.5,p:11.9,side:"o",pct:60,min:"33.7",rest:"2 days",why:["Opp misses most shots","Backup big out","Rebounds over in 6 of 10"]},
+ {n:"Donovan Mitchell",t:"CLE",o:"@ ORL",s:"Points",l:27.5,p:25.4,side:"u",pct:59,min:"32.9",rest:"1 day",why:["Orlando top-3 defense","Blowout risk lowers minutes","Under in 6 of last 9"]},
+ {n:"Domantas Sabonis",t:"SAC",o:"@ OKC",s:"Assists",l:6.5,p:7.4,side:"o",pct:58,min:"34.4",rest:"2 days",why:["Offense runs through him without lead guard","Opp forces passes out of the post","Hit in 7 of 10"]}
+];
+const SP=[
+ {k:"gob",n:"Nikola Jokić",s:"Rebounds",l:9.5,side:"o",pct:81,pay:"Lower payout"},
+ {k:"gob",n:"Jayson Tatum",s:"Points",l:21.5,side:"o",pct:78,pay:"Lower payout"},
+ {k:"gob",n:"Cade Cunningham",s:"Assists",l:6.5,side:"o",pct:76,pay:"Lower payout"},
+ {k:"dem",n:"Victor Wembanyama",s:"Blocks",l:5.5,side:"o",pct:34,pay:"Higher payout"},
+ {k:"dem",n:"Shai Gilgeous-Alexander",s:"Points",l:38.5,side:"o",pct:29,pay:"Higher payout"}
+];
+const C=[
+ {a:"Jokić Assists O",b:"Murray Points O",r:.41,why:"Same team, Jokić feeds his scoring"},
+ {a:"Tatum Rebounds O",b:"Brown Points U",r:.33,why:"More missed shots, more boards"},
+ {a:"Brunson Points U",b:"Knicks team total U",r:.48,why:"Slow game drags both down"},
+ {a:"Wembanyama Blocks O",b:"Opp center Points U",r:.29,why:"Protecting the rim, direct matchup"},
+ {a:"Cunningham PRA O",b:"Game total O",r:.37,why:"Faster game, more chances"}
+];
+const CAL=[["50–55%",52.5,53.1,412],["55–60%",57.5,56.4,388],["60–65%",62.5,61.9,241],["65–70%",67.5,68.8,129],["70%+",73,71.5,58]];
+const BYS=[["Rebounds",61],["Assists",59],["Points",56],["PRA",57],["3-Pointers",55]];
+const $=i=>document.getElementById(i);
+let filt="All",be=54.2;
+function rng(seed){let x=seed;return()=>(x=(x*16807)%2147483647)/2147483647}
+function last10(p,i){const r=rng(i*977+31);return Array.from({length:10},()=>Math.max(0,Math.round((p.p+(r()-.5)*p.l*.7)*(p.l<6?1:1)*10)/10)).map(v=>p.l<6?Math.round(v):Math.round(v))}
+function card(p,i){
+ const g=last10(p,i),mx=Math.max(...g,p.l)*1.15,hits=g.filter(v=>p.side=="o"?v>p.l:v<p.l).length,edge=(p.pct-be).toFixed(1);
+ const bars=g.map(v=>{const h=v/mx*100,hit=p.side=="o"?v>p.l:v<p.l;return `<div style="height:${h}%;background:${hit?'var(--acc)':'var(--line)'}"><span>${v}</span></div>`}).join('');
+ return `<article class="pick" data-i="${i}">
+ <div class="top"><div class="rk">${i+1}</div>
+  <div class="who"><h3>${p.n}</h3><small>${p.t} ${p.o}</small></div>
+  <div class="pct"><b>${p.pct}%</b><small>hit chance</small></div></div>
+ <div class="line"><span class="tag ${p.side}">${p.side=="o"?"OVER":"UNDER"}</span><span class="stat">${p.l} ${p.s}</span></div>
+ <div class="meter" aria-label="Hit chance ${p.pct}%"><i style="width:${p.pct}%"></i><s style="left:${be}%"></s></div>
+ <div class="nums"><div>Projection<b>${p.p}</b></div><div>Last 10<b>${hits}/10</b></div><div>Edge<b class="${edge>0?'g':''}">${edge>0?'+':''}${edge}</b></div></div>
+ <ul class="why">${p.why.map(w=>`<li>${w}</li>`).join('')}</ul>
+ <button class="more" aria-expanded="false">Show game log and context</button>
+ <div class="detail">
+  <h4>Last 10 games vs the ${p.l} line</h4>
+  <div class="l10">${bars}<hr style="bottom:${p.l/mx*100}%"></div>
+  <div class="ctx"><div><span>Projected minutes</span><br><b>${p.min}</b></div><div><span>Rest</span><br><b>${p.rest}</b></div><div><span>Season avg</span><br><b>${(g.reduce((a,b)=>a+b,0)/10).toFixed(1)}</b></div><div><span>Line vs avg</span><br><b>${(p.l-g.reduce((a,b)=>a+b,0)/10).toFixed(1)}</b></div></div>
+ </div></article>`}
+function board(){
+ const list=P.map((p,i)=>[p,i]).filter(([p])=>filt=="All"||p.s==filt||(filt=="Combos"&&/\+|PRA/.test(p.s)));
+ $("board").innerHTML=list.length?list.map(([p,i])=>card(p,i)).join(''):'<p class="note">No picks for that stat tonight.</p>';
+ const avg=(P.reduce((a,p)=>a+p.pct,0)/P.length).toFixed(0),clear=P.filter(p=>p.pct>be).length;
+ $("kpis").innerHTML=`<div class="kpi"><b>${avg}<em>%</em></b><span>Avg hit chance, top 10</span></div><div class="kpi"><b>${clear}<em>/10</em></b><span>Clear your breakeven</span></div><div class="kpi"><b>61<em>%</em></b><span>Backtest hit rate</span></div>`;
+}
+const stats=["All","Points","Rebounds","Assists","Combos","3-Pointers","Blocks"];
+$("chips").innerHTML=stats.map(s=>`<button class="chip" aria-pressed="${s==filt}">${s}</button>`).join('');
+$("chips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;filt=b.textContent;[...$("chips").children].forEach(c=>c.setAttribute("aria-pressed",c===b));board()});
+$("entry").addEventListener("change",e=>{be=+e.target.value;board()});
+$("board").addEventListener("click",e=>{const b=e.target.closest(".more");if(!b)return;const c=b.closest(".pick"),o=c.classList.toggle("open");b.setAttribute("aria-expanded",o);b.textContent=o?"Hide game log":"Show game log and context"});
+$("specials").innerHTML=SP.map(s=>`<div class="row"><b><span class="badge ${s.k}">${s.k=="gob"?"GOBLIN":"DEMON"}</span>${s.n}</b><small>${s.side=="o"?"Over":"Under"} ${s.l} ${s.s} · ${s.pay}</small><div class="r">${s.pct}%<small>hit chance</small></div></div>`).join('');
+$("combos").innerHTML=C.map(c=>`<div class="row"><b>${c.a} + ${c.b}</b><small>${c.why}</small><div class="r">+${c.r.toFixed(2)}<small>correlation</small></div></div>`).join('');
+$("cal").innerHTML='<div class="cond" style="font-size:20px;font-weight:700">Promised vs actual</div>'+CAL.map(([k,pr,ac,n])=>`<div class="crow"><span>${k}<br><small style="color:var(--mute)">${n} picks</small></span><div class="track"><i style="width:${ac}%"></i><s style="left:${pr}%"></s></div><b>${ac}%</b></div>`).join('');
+const tot=CAL.reduce((a,c)=>a+c[3],0);
+$("calTot").innerHTML=`61.2<em>%</em><div class="note" style="font:500 14px Inter;margin-top:6px">hit rate across ${tot.toLocaleString()} sample backtest picks</div>`;
+$("byStat").innerHTML=BYS.map(([s,v])=>`<div class="crow"><span>${s}</span><div class="track"><i style="width:${v}%"></i><s style="left:54.2%"></s></div><b>${v}%</b></div>`).join('');
+$("up").addEventListener("change",e=>{const n=e.target.files.length;$("upMsg").textContent=n?`${n} file${n>1?'s':''} ready. Send them to Claude in chat for now; in-app processing comes with the real data hookup.`:''});
+const views=["top10","specials","combos","model","history"];
+function route(){const h=location.hash.slice(1),v=views.includes(h)?h:"top10";views.forEach(x=>$("v-"+x).hidden=x!=v);document.querySelectorAll("#tabs a").forEach(a=>a.getAttribute("href")=="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"))}
+addEventListener("hashchange",route);route();board();
+}
+</script>
+</body>
+</html>
