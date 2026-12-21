@@ -1,8 +1,7 @@
 name: Pull NBA data
 
-# Runs the real-data pull in the cloud and saves data/game_logs.csv into the repo,
-# so nobody has to run scripts on a laptop. Runs daily, on demand, and whenever
-# this file or the pull script changes.
+# Pulls real player box scores from ESPN's public feed into model/data/espn/ (one CSV per season).
+# First run fills all seasons since 2016-17; daily runs top up the current season.
 on:
   workflow_dispatch:
   schedule:
@@ -10,7 +9,7 @@ on:
   push:
     paths:
       - .github/workflows/pull-data.yml
-      - model/pull_nba_data.py
+      - model/pull_espn.py
 
 permissions:
   contents: write
@@ -18,20 +17,21 @@ permissions:
 jobs:
   pull:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install nba_api pandas pyarrow
-      - name: Pull game logs from NBA.com
+      - run: pip install requests pandas
+      - name: Pull box scores from ESPN
         working-directory: model
-        run: python pull_nba_data.py
+        run: python pull_espn.py
       - name: Save the data to the repo
         run: |
           git config user.name "edgeboard-bot"
           git config user.email "edgeboard-bot@users.noreply.github.com"
-          git add -f model/data/game_logs.csv
-          git diff --cached --quiet || git commit -m "Update NBA game logs"
+          git add -f model/data/espn/*.csv
+          git diff --cached --quiet || git commit -m "Update NBA box scores"
+          git pull --rebase -q || true
           git push
