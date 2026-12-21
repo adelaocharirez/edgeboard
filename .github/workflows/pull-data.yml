@@ -26,12 +26,13 @@ jobs:
       - run: pip install requests pandas
       - name: Pull box scores from ESPN
         working-directory: model
-        run: python pull_espn.py
+        run: python -u pull_espn.py
       - name: Save the data to the repo
+        if: always()               # keep whatever seasons finished, even if a later one failed
         run: |
           git config user.name "edgeboard-bot"
           git config user.email "edgeboard-bot@users.noreply.github.com"
-          git add -f model/data/espn/*.csv
+          git add -f model/data/espn/*.csv || exit 0
           git diff --cached --quiet || git commit -m "Update NBA box scores"
           git pull --rebase -q || true
           git push

@@ -78,6 +78,14 @@ def to_int(v):
 
 
 def box(args):
+    try:
+        return _box(args)
+    except Exception as e:                      # one odd game never kills the run
+        print(f"  skipped game {args[0]}: {type(e).__name__} {e}")
+        return []
+
+
+def _box(args):
     gid, (day, home, away), y = args
     s = get(f"{BASE}/summary?event={gid}")
     rows = []
@@ -89,15 +97,19 @@ def box(args):
         if "MIN" not in lab:
             continue
         ix = {l: i for i, l in enumerate(lab)}
+        if not all(k in ix for k in ("PTS", "REB", "AST", "3PT")):
+            continue
         for a in st.get("athletes", []):
             v = a.get("stats") or []
+            if not a.get("athlete", {}).get("id"):
+                continue
             if a.get("didNotPlay") or len(v) < len(lab):
                 continue
             mins = to_int(v[ix["MIN"]])
             if mins <= 0:
                 continue
             rows.append(dict(season=y, game_id=gid, date=day, player_id=int(a["athlete"]["id"]),
-                             player=a["athlete"]["displayName"], pos=pos_group(a["athlete"].get("position", {}).get("abbreviation")),
+                             player=a["athlete"]["displayName"], pos=pos_group((a["athlete"].get("position") or {}).get("abbreviation")),
                              team=abbr, opp=opp, home=int(abbr == home), min=mins,
                              pts=to_int(v[ix["PTS"]]), reb=to_int(v[ix["REB"]]), ast=to_int(v[ix["AST"]]),
                              fg3m=to_int(v[ix["3PT"]])))
@@ -113,9 +125,12 @@ def pull_season(y):
         print(f"{y}-{str(y + 1)[-2:]}: up to date ({len(done)} games)")
         return
     t = time.time()
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(12) as ex:
         rows = [r for rs in ex.map(box, [(g, v, y) for g, v in ev.items()]) for r in rs]
     new = pd.DataFrame(rows)
+    if new.empty:
+        print(f"{y}-{str(y + 1)[-2:]}: no rows parsed from {len(ev)} games")
+        return
     allr = pd.concat([have, new], ignore_index=True) if len(have) else new
     allr.sort_values(["date", "game_id"]).to_csv(path, index=False)
     print(f"{y}-{str(y + 1)[-2:]}: +{len(ev)} games, {len(new):,} player rows in {time.time() - t:.0f}s")
@@ -129,8 +144,14 @@ def main():
         if y < cur and (CACHE / f"{y}.csv").exists() and "--refresh" not in sys.argv:
             print(f"{y}-{str(y + 1)[-2:]}: cached")
             continue
-        pull_season(y)
-    logs = pd.concat([pd.read_csv(p) for p in sorted(CACHE.glob("*.csv"))], ignore_index=True)
+        try:
+            pull_season(y)                       # each season is saved as soon as it finishes
+        except Exception as e:
+            print(f"{y}-{str(y + 1)[-2:]}: FAILED {type(e).__name__} {e}")
+    files = sorted(CACHE.glob("*.csv"))
+    if not files:
+        sys.exit("no data pulled")
+    logs = pd.concat([pd.read_csv(p) for p in files], ignore_index=True)
     logs.to_csv(OUT / "game_logs.csv", index=False)
     print(f"game_logs.csv: {len(logs):,} rows, latest game {logs.date.max()} ({datetime.now():%Y-%m-%d %H:%M})")
 
