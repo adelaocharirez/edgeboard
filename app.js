@@ -3,7 +3,8 @@ const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=
 const ST=['pts','reb','ast','fg3m','pra'],NAME={pts:'Points',reb:'Rebounds',ast:'Assists',fg3m:'Threes',pra:'PRA'},IX={pts:4,reb:5,ast:6,fg3m:7},POS={G:'guards',W:'wings',B:'centers'};
 const word=s=>s=='pra'?'PRA':NAME[s].toLowerCase(),pct=v=>Math.round(v*100),Side=s=>s=='over'?'Over':'Under',money=v=>(v<0?'-$':'$')+Math.abs(v).toFixed(2);
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const calm=matchMedia('(prefers-reduced-motion:reduce)'),BE=.577;
+const calm=matchMedia('(prefers-reduced-motion:reduce)'),BE=.55,PAYS={2:3,3:6,4:10,5:20,6:37.5},need=n=>PAYS[n]?Math.pow(1/PAYS[n],1/n):BE; // standard Power Play payouts; BE is the 3-pick bar
+
 let B,R,RL,REC,RES={},sel,mine={},slip=[],kind='power',saved=store.get('eb-entries',[]),holo,view='picks';
 
 // ---------- the mark: six plates around a core. The gauge is the same shape, lit by the chance ----------
@@ -11,7 +12,7 @@ const pol=(a,q)=>`${(q*Math.cos(a)).toFixed(2)} ${(q*Math.sin(a)).toFixed(2)}`,R
 function mark(boot){let o='';for(let i=0;i<6;i++){const m=(i*60-90)*RAD,h=25.5*RAD;o+=`<path class="pl" style="animation-delay:${i*.07}s" d="M${pol(m-h,48)}L${pol(m+h,48)}L${pol(m+h*.86,31)}L${pol(m-h*.86,31)}Z" fill="${i==0?'#ffc04d':'#63dcf7'}"/>`}
   return`<svg viewBox="-50 -50 100 100" aria-hidden="true"><defs><radialGradient id="cg${boot?1:0}"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#b9f1ff"/><stop offset=".6" stop-color="#63dcf7" stop-opacity=".55"/><stop offset="1" stop-color="#63dcf7" stop-opacity="0"/></radialGradient></defs>${o}<circle class="ha" r="24" fill="none" stroke="#63dcf7" stroke-width="1.500" stroke-dasharray="9 3.570"/><circle class="co" r="22" fill="url(#cg${boot?1:0})"/></svg>`}
 const plate=(a,b,r0,r1)=>`M${pol(a,r1)}A${r1} ${r1} 0 0 1 ${pol(b,r1)}L${pol(b,r0)}A${r0} ${r0} 0 0 0 ${pol(a,r0)}Z`;
-function gauge(p,big,real){const on=real&&p>=BE,c=on?'#ffc04d':'#63dcf7',end=-90+p*360;let o='';
+function gauge(p,big,real){const on=real&&strong(p),c=on?'#ffc04d':'#63dcf7',end=-90+p*360;let o='';
   for(let i=0;i<6;i++){const a=-90+i*60+3,b=a+54;o+=`<path d="${plate(a*RAD,b*RAD,36,47)}" fill="#0b3345"/>`;if(end>a)o+=`<path d="${plate(a*RAD,Math.min(b,end)*RAD,36,47)}" fill="${c}"/>`}
   const t=(-90+BE*360)*RAD;o+=`<path d="M${pol(t,33)}L${pol(t,50)}" stroke="#fff" stroke-width="${big?1.4:2.4}"/>`;
   if(big)o+=`<circle r="32" fill="#02141dcc" stroke="${c}" stroke-opacity=".5" stroke-dasharray="1.500 3.200"/>`;
@@ -32,6 +33,10 @@ function pool(){let a=[];const any=B.lines.length>0;for(const p of B.players)for
 function playable(a){const pp=a.filter(c=>c.l.r&&c.l.r.src=='PrizePicks');return new Set(pp.map(c=>c.p.id)).size>=3?pp:a}
 const started=g=>Date.now()>+new Date(game(g).tip);
 let allOn=false;
+// an entry needs three picks at the 3-pick bar, or two at the higher 2-pick bar
+const strong=p=>pct(p)>=55;   // judged on the number shown, so the page never contradicts itself
+function verdict(t){if(!B.lines.length||allOn)return{yes:[],ok:false};const a=t.filter(c=>strong(c.pr)),b=t.filter(c=>pct(c.pr)>=58),pays=(x,n)=>x.length>=n&&PAYS[n]*x.slice(0,n).reduce((m,c)=>m*c.pr,1)>=1;return pays(a,3)?{yes:a,ok:true,n:3}:pays(b,2)?{yes:b,ok:true,n:2}:{yes:a,ok:false}}
+const early=()=>B.lines.length&&!allOn&&Date.now()<dropAt()&&+new Date(B.lines_at||B.built)<dropAt();
 function best(n){const seen=new Set;return playable(pool().filter(c=>allOn||!started(c.p.g))).sort((a,b)=>b.pr-a.pr).filter(c=>!seen.has(c.p.id)&&seen.add(c.p.id)).slice(0,n)}
 
 // ---------- the target ----------
@@ -74,14 +79,17 @@ function show(fresh,keep){const c=calc(sel.p,sel.s,sel.side),p=c.p;sel.side=c.si
 const inSlip=c=>slip.some(x=>x.id==c.p.id&&x.s==c.s);
 const row=c=>`<div class="row ${sel&&sel.p==c.p&&sel.s==c.s?'sel':''}"><button class="go" data-id="${c.p.id}" data-s="${c.s}" data-side="${c.side}" aria-label="${esc(c.p.n)}, ${c.side} ${c.l.v} ${word(c.s)}, ${pct(c.pr)}%"><span class="rx">${gauge(c.pr,false,c.l.real)}</span><span><span class="nm">${esc(c.p.n)}</span><span class="bet">${Side(c.side)} ${c.l.v} ${word(c.s)}</span><span class="sub">${c.p.t} ${c.p.h?'vs':'at'} ${c.p.o}, ${started(c.p.g)?'started':tip(game(c.p.g))}${c.p.q?`, <span class="gold">${esc(c.p.q)}</span>`:''}${B.lines.length&&!c.l.real?', <span class="gold">practice line</span>':''}</span></span></button><button class="plus ${inSlip(c)?'on':''}" data-id="${c.p.id}" data-s="${c.s}" data-side="${c.side}" aria-label="${inSlip(c)?'Remove from':'Add to'} entry">${inSlip(c)?'✓':'+'}</button></div>`;
 // the afternoon update posts lines at 21:37 UTC, or 16:07 on Christmas
-function drop(){const t=+new Date(B.slate+(B.slate.slice(5)=='12-25'?'T16:07:00Z':'T21:37:00Z')),m=Math.round((t-Date.now())/6e4),at=new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const dropAt=()=>+new Date(B.slate+(B.slate.slice(5)=='12-25'?'T16:07:00Z':'T21:37:00Z'));
+function drop(){const t=dropAt(),m=Math.round((t-Date.now())/6e4),at=new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   return m<=0?{big:'Picks are on the way',sub:'The update is running late. Refresh in a few minutes.'}:{big:m<90?`Picks drop in ${m} min`:`Picks drop in ${Math.round(m/60)} hours`,sub:`Real lines load around ${at}, and this turns into the list to take. Below is an early look using practice lines.`}}
-function list(){const t=best(10),live=B.lines.length>0,yes=live&&!allOn?t.filter(c=>c.pr>=BE):[],no=t.filter(c=>!yes.includes(c));let a,b;
+function list(){const t=best(10),live=B.lines.length>0,V=verdict(t),yes=V.yes,no=t.filter(c=>!yes.includes(c));let a,b;
   if(!live){const d=drop();a=allOn?'Tonight\'s games are on':d.big;b=allOn?'Tomorrow\'s picks load in the morning.':d.sub}
   else if(allOn){a='Tonight\'s games are on';b='Results show up in Record tomorrow morning.'}
   else if(!t.length){a='None of your players tonight';b='Nobody you\'ve played before has a line. You can still check anyone below.'}
   else if(!yes.length){a='Take nothing right now';b='None of your players is strong enough to beat the payout. Skipping is the right play.'}
-  else{a=yes.length==1?'Take this one':`Take these ${yes.length}`;b=`${yes.length==1?'It clears':'Each one clears'} 58%, what a standard 2-pick Power Play needs. That's the white mark on the ring.`}
+  else if(!V.ok){a='Not enough to play yet';b=`${yes.length==1?'Only one of your players is':`Only ${yes.length} of your players are`} strong enough. You need three at 55% for a 3-pick, or two at 58% for a 2-pick.`}
+  else{a=`Take these ${yes.length}`;b=V.n==3?'Each one clears 55%, what a standard 3-pick at 6x needs. That\'s the white mark on the ring.':'Play these as a 2-pick. Each one clears 58%, what a standard 2-pick at 3x needs.'}
+  if(early())b+=` These are early lines. They update around ${new Date(dropAt()).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`;
   $('call').innerHTML=`${a}<span>${b}</span>`;$('takes').innerHTML=yes.map(row).join('');
   $('rest').innerHTML=no.length?`<div class="gt">${!live?'Early look at your players':allOn?'Tonight\'s picks':'Your players to pass on'}</div><div class="${live?'pass':''}">${no.map(row).join('')}</div>`:''}
 function find(){const q=$('q').value.trim().toLowerCase();if(q.length<2){$('found').innerHTML='';return}
@@ -97,6 +105,7 @@ function auto(n){const t=best(60).filter(c=>B.lines.length?1:!c.l.junk),pickd=[]
 function entry(){slip=slip.filter(x=>B.players.some(p=>p.id==x.id));const L=legs(),n=L.length;$('nentry').textContent=n?`Entry (${n})`:'Entry';$('calc').hidden=!n;
   $('legs').innerHTML=L.map((c,i)=>`<div class="leg"><div><b style="font-weight:600">${esc(c.p.n)}</b><div class="dim">${Side(c.side)} ${c.l.v} ${NAME[c.s]}${c.l.real?'':', <span class="gold">practice line</span>'}</div></div><b class="n" style="font-size:26px">${pct(c.pr)}%</b><button class="x" data-i="${i}" aria-label="Remove ${esc(c.p.n)}">×</button></div>`).join('')||'<p class="lead">Empty. Tap a button above, or tap + next to any pick.</p>';
   for(const b of $('kind').children)b.setAttribute('aria-pressed',b.dataset.k==kind);const fx=kind=='flex';document.querySelectorAll('.fld.flex').forEach(e=>e.hidden=!fx);$('f2').hidden=!fx||n<5;if(!n)return;
+  const std=L.every(c=>c.l.post!=null&&c.l.v==c.l.post&&c.l.r.src=='PrizePicks')&&PAYS[n];$('pay0').placeholder=std&&!fx&&num('stake')?`Usually ${+(num('stake')*std).toFixed(2)}`:'From PrizePicks';
   const D=Engine.simulate(L.map(simLeg),B.corr),all=D[n],solo=L.reduce((a,c)=>a*c.pr,1),stake=num('stake'),pays=[num('pay0'),fx?num('pay1'):0,fx&&n>=5?num('pay2'):0],fake=L.some(c=>!c.l.real),shaky=L.filter(c=>c.split);
   let cls='',v=`<b class="n big">${(all*100).toFixed(all<.1?1:0)}%</b>chance all ${n} hit.`;
   if(fx)v+=` One miss: <b class="n">${pct(D[n-1])}%</b>.${n>=5?` Two misses: <b class="n">${pct(D[n-2])}%</b>.`:''}`;
@@ -104,7 +113,7 @@ function entry(){slip=slip.filter(x=>B.players.some(p=>p.id==x.id));const L=legs
   if(pays[0]&&stake&&!fake){const ev=pays[0]*all+pays[1]*(D[n-1]||0)+pays[2]*(D[n-2]||0)-stake;cls=ev>0?'good':'bad';v+=ev>0?`<p><b class="gold">The payout beats the risk.</b> Averages a gain of <b class="n">${money(ev)}</b> per entry, if these percentages are right.</p>`:`<p><b class="red">The payout is too low.</b> Averages a loss of <b class="n">${money(-ev)}</b> per entry.</p>`}
   else if(fx&&!fake)v+='<p class="dim">Type in all the payouts to see if it\'s worth it.</p>';
   if(fake)v+='<p class="gold">Some picks use practice lines. Wait for the real lines, or set them yourself in Details.</p>';
-  const weak=L.filter(c=>c.l.real&&c.pr<BE);if(weak.length)v+=`<p class="gold">Below 58%, so I'd pass: ${esc(weak.map(c=>c.p.n).join(', '))}</p>`;
+  const weak=L.filter(c=>c.l.real&&pct(c.pr)<pct(need(n)));if(weak.length)v+=`<p class="gold">A ${n}-pick needs about ${pct(need(n))}% on each, and these are under it: ${esc(weak.map(c=>c.p.n).join(', '))}</p>`;
   if(shaky.length)v+=`<p class="gold">The model and the books are far apart here, so check the news first: ${esc(shaky.map(c=>c.p.n).join(', '))}</p>`;
   const df=all/solo-1;if(Math.abs(df)>=.02)v+=`<p class="dim">Some of these are in the same game, which makes all of them hitting ${Math.abs(df*100).toFixed(0)}% ${df>0?'more':'less'} likely than if they were separate. That's counted here.</p>`;
   if(n>1&&new Set(L.map(c=>c.p.t)).size==1)v+='<p class="gold">PrizePicks usually needs players from at least two teams.</p>';
@@ -119,9 +128,10 @@ function settle(e){let hit=0,miss=0,vd=0,wait=0;for(const l of e.legs){if(l.r==n
 const bar=(a,w,v,m)=>`<div class="bar"><span>${a}</span><span class="t"><i style="width:${Math.max(0,Math.min(100,w))}%"></i>${m!=null?`<s style="left:${m}%"></s>`:''}</span><b class="n v">${v}</b></div>`;
 function record(){let h='';const C=REC;
   h+='<div><h2>Sixth Man\'s record</h2>';
-  if(C&&C.graded){const hit=C.days.reduce((a,d)=>a+d.hit,0),n=C.days.reduce((a,d)=>a+d.n,0),ex=C.days.reduce((a,d)=>a+d.exp,0);
-    h+=`<p class="lead">The top picks are saved before the games and graded the next morning against real lines.</p><div class="tot"><div><b class="n">${hit}-${n-hit}</b><span>Picks</span></div><div><b class="n">${n?pct(hit/n):0}%</b><span>Hit rate</span></div><div><b class="n">${n?pct(ex/n):0}%</b><span>It expected</span></div></div>`;
+  if(C&&C.graded){const k=C.take||{hit:0,n:0,exp:0},hit=k.hit,n=k.n,ex=k.exp,A=C.all;
+    h+=`<p class="lead">Only counts picks at 55% or better, the ones it says to take. They're saved before the games and graded the next morning.</p><div class="tot"><div><b class="n">${hit}-${n-hit}</b><span>Strong picks</span></div><div><b class="n">${n?pct(hit/n):0}%</b><span>Hit rate</span></div><div><b class="n">${n?pct(ex/n):0}%</b><span>It expected</span></div></div>`;
     if(n<200)h+=`<p class="lead gold">${n} picks is too few to judge. Give it about 200.</p>`;
+    if(A&&A.n>n)h+=`<p class="lead">Everything it listed, including the passes: ${A.hit} of ${A.n}. By night:</p>`;
     h+=C.days.slice(-10).reverse().map(d=>bar(new Date(d.d+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'}),d.hit/d.n*100,`${d.hit} of ${d.n}`)).join('');
     h+=`<details><summary>Latest graded picks</summary><div class="facts">${C.recent.map(r=>`<div><span>${esc(r.n)}<br><span class="dim">${Side(r.side)} ${r.line} ${NAME[r.s]}</span></span><span>${r.r=='void'?'<span class="dim">Did not play</span>':r.r=='push'?`Push, ${r.a}`:`<b class="${r.r==r.side?'cy':'red'}">${r.r==r.side?'Hit':'Miss'}</b>, finished with ${r.a}`}</span></div>`).join('')}</div></details>`}
   else h+='<p class="lead">Starts after the first night with real lines. The top picks are saved before the games and graded the next morning.</p>';
@@ -136,11 +146,12 @@ function record(){let h='';const C=REC;
 
 // ---------- spoken briefing ----------
 function brief(){const s=window.speechSynthesis;if(s.speaking){s.cancel();$('brief').classList.remove('on');return}
-  const live=B.lines.length>0,T=best(10),Y=live&&!allOn?T.filter(c=>c.pr>=BE):[],h=new Date().getHours(),full=x=>x=='pra'?'points, rebounds and assists':word(x),say=c=>`${c.p.n}, ${c.side} ${c.l.v} ${full(c.s)}, ${pct(c.pr)} percent`;
+  const live=B.lines.length>0,T=best(10),V=verdict(T),Y=V.yes,h=new Date().getHours(),full=x=>x=='pra'?'points, rebounds and assists':word(x),say=c=>`${c.p.n}, ${c.side} ${c.l.v} ${full(c.s)}, ${pct(c.pr)} percent`;
   if(!T.length)return;const o=[`Good ${h<12?'morning':h<18?'afternoon':'evening'}. Sixth Man here. ${B.games.length==1?'One game':B.games.length+' games'} on the slate.`];
   if(allOn)o.push('Tonight\'s games have started. I\'ll have your results in the morning.');
   else if(!live)o.push(`${drop().big}. Early on, I'm watching ${T.slice(0,3).map(c=>c.p.n).join(', ')}.`);
   else if(!Y.length)o.push('I don\'t like anything enough to take it. My advice is to sit this one out.');
+  else if(!V.ok)o.push(`I like ${Y.map(say).join('. And ')}. But that's not enough to build an entry, so hold off for now.`);
   else{o.push(`I like ${Y.length==1?'one pick':Y.length+' picks'}. ${Y.slice(0,4).map(say).join('. ')}.`);const b=Y.find(c=>c.p.b2b);if(b)o.push(`Note, ${b.p.n} is on a back-to-back.`);const w=Y.find(c=>c.split);if(w)o.push(`Check the news on ${w.p.n} first. The sportsbooks and I disagree.`)}
   const u=new SpeechSynthesisUtterance(o.join(' ')),v=s.getVoices();u.voice=v.find(x=>x.lang=='en-GB'&&/daniel|arthur|male|george|ryan/i.test(x.name))||v.find(x=>x.lang=='en-GB')||null;if(u.voice)u.lang='en-GB';u.rate=1.02;u.onend=u.onerror=()=>$('brief').classList.remove('on');$('brief').classList.add('on');s.speak(u)}
 
@@ -178,7 +189,7 @@ const load=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status
 const extras=Promise.all(['model/results/report.json','model/results/report_live.json','record.json','results.json'].map(soft)).then(x=>{[R,RL,REC]=x;RES=x[3]||{}});
 load('board.json').then(b=>{B=b;B.real=Object.fromEntries(b.lines.map(l=>[l.id+l.s,l]));mine=store.get('eb-lines-'+b.slate,{});slip=store.get('eb-slip-'+b.slate,[]);
   const d=new Date(b.slate+'T12:00'),up=new Date(b.built),N=[],last=Math.max(...b.games.map(g=>+new Date(g.tip)));allOn=Date.now()>last;clearTimeout(slow);
-  $('slate').innerHTML=`${d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}, ${b.games.length} game${b.games.length==1?'':'s'}`;
+  $('slate').innerHTML=`${d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}, ${b.games.length} game${b.games.length==1?'':'s'}${b.lines.length?`<br>Lines from ${new Date(b.lines_at||b.built).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})}`:''}`;
   if(Date.now()>last+36e5*3)N.push('These games are over. The next ones load after the morning update.');
   if(b.lines.length&&b.odds.games.length<b.games.length)N.push(`Real lines cover ${b.odds.games.length} of ${b.games.length} games. For the others, search the player and set the line in Details.`);
   if(!b.injuries)N.push('The injury report didn\'t load, so check who is playing.');

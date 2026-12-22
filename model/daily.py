@@ -234,10 +234,11 @@ def main():
     by_nm = {norm(p.player): int(p.player_id) for p in up.itertuples()}
     KEEP = ("s", "line", "src", "books", "lo", "hi", "mm", "solo")
     real = [dict(id=by_nm[l["nm"]], **{k: l[k] for k in KEEP}) for l in lines if l["nm"] in by_nm]
+    lines_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     prev = json.load(open(SITE / "board.json")) if (SITE / "board.json").exists() else {}
     if not real and prev.get("slate") == str(day) and all("mm" in l for l in prev.get("lines", [])):
         ids = set(by_nm.values())                           # a rebuild without odds keeps today's lines
-        real, covered = [l for l in prev["lines"] if l["id"] in ids], prev["odds"]["games"]
+        real, covered, lines_at = [l for l in prev["lines"] if l["id"] in ids], prev["odds"]["games"], prev.get("lines_at", prev["built"])
     info = {int(p.player_id): p._asdict() for p in up.itertuples()}
     rows = []
     for l in real:
@@ -270,7 +271,7 @@ def main():
                  data_through=str(logs.date.max()), pending=sum(1 for _ in skipped),
                  games=[dict(id=g["id"], home=g["home"], away=g["away"], tip=g["tip"], out=out.get(g["id"], []))
                         for g in sorted(games, key=lambda x: x["tip"])],
-                 players=players, lines=real, odds=dict(status=odds_status, games=covered),
+                 players=players, lines=real, lines_at=lines_at, odds=dict(status=odds_status, games=covered),
                  injuries=len(inj), w=w, corr=json.load(open(ART / "corr.json")), k=meta["k"], iso=meta["iso"])
     assert players, "no players on the board"
     json.dump(board, open(SITE / "board.json", "w"), separators=(",", ":"), allow_nan=False)

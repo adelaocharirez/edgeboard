@@ -45,6 +45,19 @@ if (HERE / "results" / "tuned_params.json").exists():   # written by tune.py
     PARAMS = {**json.load(open(HERE / "results" / "tuned_params.json")), "verbose": -1, "n_jobs": 2}
 
 
+class Smooth:
+    """Calibration as one smooth curve. As accurate as isotonic steps here, without flat spots."""
+    def fit(self, p, y):
+        lg = lambda v: np.log(np.clip(v, .005, .995) / (1 - np.clip(v, .005, .995)))
+        m = LogisticRegression(C=1e6).fit(lg(np.asarray(p)).reshape(-1, 1), y)
+        self.X_thresholds_ = np.r_[.005, np.linspace(.01, .99, 99), .995]
+        self.y_thresholds_ = m.predict_proba(lg(self.X_thresholds_).reshape(-1, 1))[:, 1]
+        return self
+
+    def predict(self, p):
+        return np.interp(p, self.X_thresholds_, self.y_thresholds_)
+
+
 def proxy_lines(df):
     """Until real historical lines exist (your PrizePicks history), build stand-in lines the way a
     simple book would: 60% last-10 average + 40% season average, set at the half point.
@@ -285,7 +298,7 @@ def main():
     min_mae_base = float(np.abs(test["min"] - test.min_l10).mean())
     ks = fit_spread(val)
     pv = attach_lines(val, lines, ks)
-    iso = IsotonicRegression(out_of_bounds="clip", y_min=.02, y_max=.98).fit(pv.p_raw, pv.over)
+    iso = Smooth().fit(pv.p_raw, pv.over)
     if LIVE:
         export(mmod, smods, ks, iso)
     pt_src = test.copy()

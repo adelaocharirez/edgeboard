@@ -24,6 +24,7 @@ HERE = Path(__file__).parent
 LEDGER = HERE / "ledger" / "props.csv"
 W0, W_SD = .20, .12          # starting share for the model, and how firmly we hold it
 CAP = 1.0                    # at a 0.20 share the model moves the books' number by 5 points at most
+TAKE = .545                  # what each leg of a standard 3-pick Power Play (6x) needs
 MIN_GRADED = 150             # props graded before the share is allowed to move
 OVERLAP = 3.0                # one player's props move together, so 3 graded props count as about 1
 STAT_IX = {"pts": 1, "reb": 2, "ast": 3, "fg3m": 4}
@@ -164,6 +165,8 @@ def record(L, w):
     d["hit"] = (d.side == d.result).astype(int)
     out["graded"] = int(len(d))
     top = d[d["rank"] > 0]
+    tally = lambda x: dict(hit=int(x.hit.sum()), n=int(len(x)), exp=round(float(x.p.sum()), 1))
+    out["take"], out["all"] = tally(top[top.p >= TAKE]), tally(top)
     out["days"] = [dict(d=k, hit=int(x.hit.sum()), n=int(len(x)), exp=round(float(x.p.sum()), 1)) for k, x in top.groupby("slate")][-60:]
     for lo, hi, nm in ((.5, .525, "50 to 52%"), (.525, .55, "53 to 55%"), (.55, .577, "55 to 58%"), (.577, 1.01, "58% and up")):
         x = d[(d.p >= lo) & (d.p < hi)]
