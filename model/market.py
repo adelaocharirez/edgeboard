@@ -84,11 +84,12 @@ def read_ledger():
 
 
 def rank_props(rows):
-    """Top 10 exactly as the site shows it: best side of each prop, one per player, lines you can
-    actually play on PrizePicks when there are at least ten players with one."""
-    pool = [r for r in rows if r["src"] == "PrizePicks"]
-    if len({r["id"] for r in pool}) < 10:
-        pool = rows
+    """The picks exactly as the site shows them: players on the roster only, best side of each prop,
+    one per player, PrizePicks lines only once at least three of those players have one."""
+    mine = [r for r in rows if r.get("fav")]
+    pool = [r for r in mine if r["src"] == "PrizePicks"]
+    if len({r["id"] for r in pool}) < 3:
+        pool = mine
     seen, n = set(), 0
     for r in rows:
         r["rank"] = 0

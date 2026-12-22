@@ -15,6 +15,7 @@ on:
       - model/pull_espn.py
       - model/daily.py
       - model/market.py
+      - model/roster.json
       - model/features.py
       - model/artifacts/**
 

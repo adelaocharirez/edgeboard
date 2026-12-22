@@ -144,7 +144,7 @@ def predict(up):
 
 
 # ---------- real lines ----------
-def odds_lines(games, day, kt):
+def odds_lines(games, day, kt, first=()):
     key = os.environ.get("ODDS_API_KEY", "").strip()
     if not key or os.environ.get("SKIP_ODDS") == "1":
         return [], ("no key" if not key else "skipped"), []
@@ -163,7 +163,9 @@ def odds_lines(games, day, kt):
     names = {(nick(g["home_name"]), nick(g["away_name"])): g["id"] for g in games}
     print(f"odds: {left} credits left, budget {n_games} games, {len(r.json())} events listed")
     lines, covered = [], []
-    for ev in r.json():
+    # credits are limited, so games with the most roster players get lines first
+    gid_of = lambda ev: names.get((nick(ev["home_team"]), nick(ev["away_team"])))
+    for ev in sorted(r.json(), key=lambda ev: -list(first).count(gid_of(ev))):
         gid = names.get((nick(ev["home_team"]), nick(ev["away_team"])))
         if gid is None or datetime.fromisoformat(ev["commence_time"].replace("Z", "+00:00")).astimezone(ET).date() != day:
             continue
@@ -227,7 +229,8 @@ def main():
     up = fix_rest(up, logs, skipped, day)
     up, meta = predict(up)
     up = up[(up.pred_min >= 14) & (up.gp >= 5)]
-    lines, odds_status, covered = odds_lines(games, day, meta["k"])
+    roster = {norm(n) for n in json.load(open(HERE / "roster.json"))}   # the only players the site recommends
+    lines, odds_status, covered = odds_lines(games, day, meta["k"], [str(p.game_id) for p in up.itertuples() if norm(p.player) in roster])
     by_nm = {norm(p.player): int(p.player_id) for p in up.itertuples()}
     KEEP = ("s", "line", "src", "books", "lo", "hi", "mm", "solo")
     real = [dict(id=by_nm[l["nm"]], **{k: l[k] for k in KEEP}) for l in lines if l["nm"] in by_nm]
@@ -241,7 +244,7 @@ def main():
         p, kt = info[l["id"]], meta["k"][l["s"]]
         mo, mu_ = K.model_probs(p[f"mu_{l['s']}"], l["line"], kt, meta["iso"])
         ko, ku = K.raw(l["mm"], l["line"], kt)
-        rows.append(dict(slate=str(day), g=str(p["game_id"]), id=l["id"], player=p["player"], team=p["team"], s=l["s"], line=l["line"],
+        rows.append(dict(fav=norm(p["player"]) in roster, slate=str(day), g=str(p["game_id"]), id=l["id"], player=p["player"], team=p["team"], s=l["s"], line=l["line"],
                          src=l["src"], mu=round(float(p[f"mu_{l['s']}"]), 2), mkt=l["mm"], p_model=round(mo, 4), p_mkt=round(ko, 4),
                          p_over=round(K.blend(mo, ko, w), 4), p_under=round(K.blend(mu_, ku, w), 4), w=w))
     if lines:
@@ -256,7 +259,7 @@ def main():
         d = p._asdict()
         r = lambda v, n=1: None if v is None or pd.isna(v) else round(float(v), n)
         players.append(dict(
-            id=int(p.player_id), n=p.player, t=p.team, o=p.opp, h=int(p.home), pos=p.pos, g=str(p.game_id),
+            id=int(p.player_id), fav=int(norm(p.player) in roster), n=p.player, t=p.team, o=p.opp, h=int(p.home), pos=p.pos, g=str(p.game_id),
             q=status.get(p.player_id, ""), min=r(p.pred_min), min10=r(p.min_l10), rest=int(p.rest), b2b=int(p.b2b),
             miss=r(p.missing_min, 0), star=int(p.star_out), new=int(p.new_team == 1 and p.gp_team < 82), gpt=int(p.gp_team), off=int(p.days_since), last=r(p.min_last, 0),
             mu={s: r(d[f"mu_{s}"], 4) for s in STATS}, szn={s: r(d[f"{s}_szn"]) for s in STATS},
