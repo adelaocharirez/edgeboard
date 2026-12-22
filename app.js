@@ -11,7 +11,7 @@ const pol=(a,q)=>`${(q*Math.cos(a)).toFixed(2)} ${(q*Math.sin(a)).toFixed(2)}`,R
 function mark(boot){let o='';for(let i=0;i<6;i++){const m=(i*60-90)*RAD,h=25.5*RAD;o+=`<path class="pl" style="animation-delay:${i*.07}s" d="M${pol(m-h,48)}L${pol(m+h,48)}L${pol(m+h*.86,31)}L${pol(m-h*.86,31)}Z" fill="${i==0?'#ffc04d':'#63dcf7'}"/>`}
   return`<svg viewBox="-50 -50 100 100" aria-hidden="true"><defs><radialGradient id="cg${boot?1:0}"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#b9f1ff"/><stop offset=".6" stop-color="#63dcf7" stop-opacity=".55"/><stop offset="1" stop-color="#63dcf7" stop-opacity="0"/></radialGradient></defs>${o}<circle class="ha" r="24" fill="none" stroke="#63dcf7" stroke-width="1.500" stroke-dasharray="9 3.570"/><circle class="co" r="22" fill="url(#cg${boot?1:0})"/></svg>`}
 const plate=(a,b,r0,r1)=>`M${pol(a,r1)}A${r1} ${r1} 0 0 1 ${pol(b,r1)}L${pol(b,r0)}A${r0} ${r0} 0 0 0 ${pol(a,r0)}Z`;
-function gauge(p,big){const on=p>=BE,c=on?'#ffc04d':'#63dcf7',end=-90+p*360;let o='';
+function gauge(p,big,real){const on=real&&p>=BE,c=on?'#ffc04d':'#63dcf7',end=-90+p*360;let o='';
   for(let i=0;i<6;i++){const a=-90+i*60+3,b=a+54;o+=`<path d="${plate(a*RAD,b*RAD,36,47)}" fill="#0b3345"/>`;if(end>a)o+=`<path d="${plate(a*RAD,Math.min(b,end)*RAD,36,47)}" fill="${c}"/>`}
   const t=(-90+BE*360)*RAD;o+=`<path d="M${pol(t,33)}L${pol(t,50)}" stroke="#fff" stroke-width="${big?1.4:2.4}"/>`;
   if(big)o+=`<circle r="32" fill="#02141dcc" stroke="${c}" stroke-opacity=".5" stroke-dasharray="1.500 3.200"/>`;
@@ -36,7 +36,7 @@ function best(n){const seen=new Set;return playable(pool().filter(c=>allOn||!sta
 
 // ---------- the target ----------
 let shown=0,ani=0;
-function count(to){cancelAnimationFrame(ani);const put=v=>{$('t-gauge').innerHTML=gauge(v,true)};if(calm.matches){shown=to;put(to);return}const from=shown,t0=performance.now();(function f(t){const k=Math.min(1,Math.max(0,(t-t0)/650)),v=from+(to-from)*(1-Math.pow(1-k,3));shown=v;put(v);if(k<1)ani=requestAnimationFrame(f)})(t0)}
+function count(to,real){cancelAnimationFrame(ani);const put=v=>{$('t-gauge').innerHTML=gauge(v,true,real)};if(calm.matches){shown=to;put(to);return}const from=shown,t0=performance.now();(function f(t){const k=Math.min(1,Math.max(0,(t-t0)/650)),v=from+(to-from)*(1-Math.pow(1-k,3));shown=v;put(v);if(k<1)ani=requestAnimationFrame(f)})(t0)}
 let curveMax=1;
 function curve(c){const W=$('curve').clientWidth||358,H=112,s=c.s,kt=B.k[s],mu=Math.max(c.p.mu[s],c.l.mm||0),max=Math.max(4,Math.ceil(Math.max(mu*2.1,c.l.v+1)));curveMax=max;
   const d=Engine.curve(c.p.mu[s],c.l.mm,kt,B.w,max),top=Math.max(...d),w=W/(max+1),x=v=>(v+.5)*w,b0=H-20;let o='';
@@ -63,7 +63,7 @@ function facts(c,h){const p=c.p,s=c.s,f=[],d=p.min-p.min10,G=game(p.g),o=p.opp[s
   if(p.q)f.push(['Status',`<span class="gold">${esc(p.q)}</span>`]);
   $('facts').innerHTML=f.map(([a,b])=>`<div><span class="dim">${a}</span><span>${b}</span></div>`).join('')}
 function show(fresh,keep){const c=calc(sel.p,sel.s,sel.side),p=c.p;sel.side=c.side;const v=p.log.map(g=>val(g,c.s)),h=v.filter(x=>c.side=='over'?x>c.l.v:x<c.l.v).length;
-  $('t-name').textContent=p.n;$('t-sub').textContent=`${p.t} ${p.h?'vs':'at'} ${p.o}, ${tip(game(p.g))}`;$('t-pick').textContent=`${Side(c.side)} ${c.l.v} ${word(c.s)}`;count(c.pr);holo.set(v,c.l.v,c.side,fresh);
+  $('t-name').textContent=p.n;$('t-sub').textContent=`${p.t} ${p.h?'vs':'at'} ${p.o}, ${tip(game(p.g))}`;$('t-pick').textContent=`${Side(c.side)} ${c.l.v} ${word(c.s)}`;count(c.pr,c.l.real);holo.set(v,c.l.v,c.side,fresh);
   $('holo').setAttribute('aria-label',`${NAME[c.s]} in the last ${v.length} games: ${v.join(', ')}. ${Side(c.side)} ${c.l.v} hit ${h} times.`);
   $('t-stats').innerHTML=ST.map(s=>`<button class="chip" data-s="${s}" aria-pressed="${s==c.s}">${NAME[s]}</button>`).join('');
   if(!keep)$('line').value=c.l.v;$('t-src').innerHTML=c.l.post!=null&&c.l.v!=c.l.post?`your line <button id="reset">Use ${c.l.post}</button>`:c.l.real?c.l.src:'<span class="gold">practice line, set yours</span>';
@@ -72,7 +72,7 @@ function show(fresh,keep){const c=calc(sel.p,sel.s,sel.side),p=c.p;sel.side=c.si
 
 // ---------- the list ----------
 const inSlip=c=>slip.some(x=>x.id==c.p.id&&x.s==c.s);
-const row=c=>`<div class="row ${sel&&sel.p==c.p&&sel.s==c.s?'sel':''}"><button class="go" data-id="${c.p.id}" data-s="${c.s}" data-side="${c.side}" aria-label="${esc(c.p.n)}, ${c.side} ${c.l.v} ${word(c.s)}, ${pct(c.pr)}%"><span class="rx">${gauge(c.pr)}</span><span><span class="nm">${esc(c.p.n)}</span><span class="bet">${Side(c.side)} ${c.l.v} ${word(c.s)}</span><span class="sub">${c.p.t} ${c.p.h?'vs':'at'} ${c.p.o}, ${started(c.p.g)?'started':tip(game(c.p.g))}${c.p.q?`, <span class="gold">${esc(c.p.q)}</span>`:''}${B.lines.length&&!c.l.real?', <span class="gold">practice line</span>':''}</span></span></button><button class="plus ${inSlip(c)?'on':''}" data-id="${c.p.id}" data-s="${c.s}" data-side="${c.side}" aria-label="${inSlip(c)?'Remove from':'Add to'} entry">${inSlip(c)?'✓':'+'}</button></div>`;
+const row=c=>`<div class="row ${sel&&sel.p==c.p&&sel.s==c.s?'sel':''}"><button class="go" data-id="${c.p.id}" data-s="${c.s}" data-side="${c.side}" aria-label="${esc(c.p.n)}, ${c.side} ${c.l.v} ${word(c.s)}, ${pct(c.pr)}%"><span class="rx">${gauge(c.pr,false,c.l.real)}</span><span><span class="nm">${esc(c.p.n)}</span><span class="bet">${Side(c.side)} ${c.l.v} ${word(c.s)}</span><span class="sub">${c.p.t} ${c.p.h?'vs':'at'} ${c.p.o}, ${started(c.p.g)?'started':tip(game(c.p.g))}${c.p.q?`, <span class="gold">${esc(c.p.q)}</span>`:''}${B.lines.length&&!c.l.real?', <span class="gold">practice line</span>':''}</span></span></button><button class="plus ${inSlip(c)?'on':''}" data-id="${c.p.id}" data-s="${c.s}" data-side="${c.side}" aria-label="${inSlip(c)?'Remove from':'Add to'} entry">${inSlip(c)?'✓':'+'}</button></div>`;
 // the afternoon update posts lines at 21:37 UTC, or 16:07 on Christmas
 function drop(){const t=+new Date(B.slate+(B.slate.slice(5)=='12-25'?'T16:07:00Z':'T21:37:00Z')),m=Math.round((t-Date.now())/6e4),at=new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   return m<=0?{big:'Picks are on the way',sub:'The update is running late. Refresh in a few minutes.'}:{big:m<90?`Picks drop in ${m} min`:`Picks drop in ${Math.round(m/60)} hours`,sub:`Real lines load around ${at}, and this turns into the list to take. Below is an early look using practice lines.`}}
