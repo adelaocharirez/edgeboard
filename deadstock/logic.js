@@ -87,7 +87,7 @@
     g.front = () => { const q = line(); return q.length && q[0].st == 'q' && !q[0].done ? q[0] : null; };
     // the register: scan, then take a card or make change
     g.scan = c => { if (c.step == 0 && !c.offer) { c.step = 1; emit('scan'); } };
-    g.agree = (c, yes) => { if (yes) c.offer = false; else { c.done = true; back(c); say(c, 'Worth a shot.'); leave(c); emit('pass'); } };
+    g.agree = (c, yes) => { if (c.done || !c.offer) return; if (yes) c.offer = false; else { c.done = true; back(c); say(c, 'Worth a shot.'); leave(c); emit('pass'); } };
     g.finish = (c, change) => {
       if (c.done || c.step != 1) return; const due = c.cash ? c.gave - c.pay : 0; if (c.cash && (change || 0) < due) return false; c.done = true; const got = c.pay - (c.cash ? change - due : 0); if (c.cash && change > due) S.st.over += change - due;
       S.cash += got; S.st.rev += got; S.st.sold++; S.st.cogs += c.lot[0]; if (!c.cash) S.st.fees += c.pay * CARD + SWIPE; c.bag = true; emit('sale', { c, n: got });
@@ -100,7 +100,7 @@
     };
     g.step = dt => {
       if (S.phase != 'open') return; S.t += dt;
-      if (S.t < DAY) { g.spawn -= dt; if (g.spawn <= 0) { add('buy'); const n = (11 + S.rep * .24) * (S.up.sign ? 1.3 : 1) * (S.drop ? 1.2 : 1); const hour = S.t / DAY, rush = .7 + .9 * Math.exp(-Math.pow((hour - .3) / .08, 2)) + 1.1 * Math.exp(-Math.pow((hour - .75) / .1, 2)); g.spawn = DAY / n / rush * (.55 + rnd() * .9); } if (g.sellers.length && S.t > g.sellers[0]) { g.sellers.shift(); add('sell'); } }
+      if (S.t < DAY) { g.spawn -= dt; if (g.spawn <= 0) { add('buy'); const n = (11 + S.rep * .24) * (S.up.sign ? 1.3 : 1) * (S.drop ? 1.2 : 1) * (1 + .3 * ((g.players || 1) - 1)); const hour = S.t / DAY, rush = .7 + .9 * Math.exp(-Math.pow((hour - .3) / .08, 2)) + 1.1 * Math.exp(-Math.pow((hour - .75) / .1, 2)); g.spawn = DAY / n / rush * (.55 + rnd() * .9); } if (g.sellers.length && S.t > g.sellers[0]) { g.sellers.shift(); add('sell'); } }
       const q = line();
       for (const c of g.cust) {
         c.t += dt; if (c.sayT > 0) c.sayT -= dt; if (c.st == 'toq' || c.st == 'q') { const i = q.indexOf(c); c.path = [[.85 - Math.max(0, i - 3) * .8, .3 + Math.min(i, 3) * .85]]; }
@@ -125,7 +125,7 @@
       });
       t.fees = Math.round(t.fees);
       t.ship = S.st0.ship; S.st0.ship = 0;
-      t.rent = Math.min(260, 50 + S.day * 10);
+      t.rent = Math.round(Math.min(260, 50 + S.day * 10) * (1 + .25 * ((g.players || 1) - 1)));
       t.wages = S.up.clerk ? 70 : 0;
       t.loan = Math.min(S.debt, 60); S.debt -= t.loan;
       S.cash -= t.fees + t.rent + t.wages + t.loan;        // shoes, delivery and theft were already paid for
@@ -136,7 +136,7 @@
       S.rep = Math.max(5, Math.min(100, S.rep * (1 - SMOOTH) + score * SMOOTH));
       t.day = S.day; S.phase = 'done';
       if (S.cash - S.debt >= GOAL && !S.won) { S.won = true; t.win = true; }
-      t.broke = S.cash < 0 || (S.cash < 236 && !MODELS.some(m => g.stock(m.id)) && !S.boxes.length);
+      t.broke = S.cash < 0 || (S.cash < 236 && !MODELS.some(m => g.stock(m.id)) && !S.boxes.length && !S.carry && !(g.held && g.held()));
       t.gameover = t.broke && S.loaned;
       emit('close');
     }
