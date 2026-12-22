@@ -64,7 +64,7 @@ const row=(c,i,big,sub)=>`<button class="row" data-id="${c.p.id}" data-s="${c.s}
 const both=c=>c.k==null?`, model ${c.p.mu[c.s].toFixed(1)}`:`<br>Model ${pct(c.m)}%, ${c.l.r.solo?'no books':`books ${pct(c.k)}%`}`;
 function list(){const g=mode=='gap',t=g?gaps(10,filt):best(10,filt);
   $('mode').hidden=!B.lines.length;for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.m==mode);
-  $('toplead').textContent=g?'Where PrizePicks set a number the sportsbooks disagree with. This ignores the model, and it\'s the most dependable edge on the page.':'One pick per player, model and books combined. The gold mark is 58%, what each leg of a standard 2-pick Power Play needs.';
+  $('toplead').textContent=g?'Where PrizePicks set a number the sportsbooks disagree with. This ignores the model, and it\'s the most dependable edge on the page.':!B.lines.length?'The model against practice lines made from recent averages. Good for a first look, not for betting.':'One pick per player, model and books combined. The gold mark is 58%, what each leg of a standard 2-pick Power Play needs.';
   $('top').innerHTML=t.map((c,i)=>g?row(c,i+1,pct(c.g)+'%',`<br>Books expect ${c.l.mm.toFixed(1)}`):row(c,i+1,pct(c.pr)+'%',both(c))).join('')||`<p class="lead">${B.lines.length?'No lines for that stat yet. Pick another one.':'No practice lines for that stat.'}</p>`}
 function call(){const t=best(200),n=t.filter(c=>c.pr>=BE).length,g=gaps(200).filter(c=>c.g>=BE).length;let a,b;
   if(!B.lines.length){a='Practice mode until lines post';b='Projections are live. Real PrizePicks and sportsbook lines load around 3:37 PM Central.'}

@@ -2,7 +2,7 @@
 // Plain canvas, no library, so it opens fast on an older phone. It draws only when something moves.
 (function () {
   const CY = '99,220,247', GD = '255,192,77', still = matchMedia('(prefers-reduced-motion:reduce)');
-  const R = 17, TOP = 25;                                   // ring radius and tallest column, in feet
+  const R = 17, TOP = 19;                                   // ring radius and tallest column, in feet
 
   // ---------- court lines, in feet from center court ----------
   function arc(cx, cy, r, a, b, n) { const o = []; for (let i = 0; i <= n; i++) { const t = a + (b - a) * i / n; o.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); } return o; }
@@ -21,7 +21,7 @@
     let cy_, sy_, ct_, st_;
     function view() { cy_ = Math.cos(yaw); sy_ = Math.sin(yaw); ct_ = Math.cos(tilt); st_ = Math.sin(tilt); }
     // world (x, y on the floor, z up) to screen; [2] is distance from the eye
-    function P(x, y, z) { const X = x * cy_ - y * sy_, Y = x * sy_ + y * cy_, D = 92 + Y * ct_ - (z - 7) * st_, V = (z - 7) * ct_ + Y * st_; return [W / 2 + X * f / D, H * .53 - V * f / D, D]; }
+    function P(x, y, z) { const X = x * cy_ - y * sy_, Y = x * sy_ + y * cy_, D = 92 + Y * ct_ - (z - 7) * st_, V = (z - 7) * ct_ + Y * st_; return [W / 2 + X * f / D, H * .56 - V * f / D, D]; }
     function path(pts, close) { cx.beginPath(); pts.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); if (close) cx.closePath(); }
 
     function draw() {
