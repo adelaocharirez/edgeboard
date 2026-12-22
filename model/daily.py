@@ -198,7 +198,7 @@ def odds_lines(games, day):
             line = pp[0] if pp else statistics.multimode(pt for _, pt in books)[0]
             fair = [(1 / v["over"]) / (1 / v["over"] + 1 / v["under"]) for (_, pt), v in books.items()
                     if pt == line and v.get("over") and v.get("under")]
-            lines.append(dict(g=gid, nm=nm, s=st, line=line, src="PrizePicks" if pp else "sportsbooks", books=len(books),
+            lines.append(dict(g=gid, nm=nm, s=st, line=line, src="PrizePicks" if pp else "sportsbooks", books=len({b for b, _ in books}),
                               mkt=round(statistics.mean(fair), 3) if fair else None))
     return lines, "ok", covered
 
