@@ -3,89 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#031019">
+<meta name="theme-color" content="#020b12">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Edge Board">
+<meta name="apple-mobile-web-app-title" content="Sixth Man">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Edge Board</title>
-<link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-180.png">
+<title>Sixth Man</title>
+<link rel="manifest" href="manifest.json?v=7">
+<link rel="icon" href="icon-192.png?v=7">
+<link rel="apple-touch-icon" href="icon-180.png?v=7">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Saira:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
+<div id="boot" hidden aria-hidden="true"><div><div class="mark"></div><div class="wm">SIXTH MAN</div></div></div>
 <header class="wrap">
-  <div><h1>Edge Board</h1><div class="dim" id="slate">Loading tonight's games</div></div>
-  <button class="brief" id="brief" hidden><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 7v4M6 4v10M10 1.500v15M14 5v8M17 8v2"/></svg><span>Brief me</span></button>
+  <div class="brand"><div class="mark"></div><div><h1 class="wm">SIXTH MAN</h1><div class="dim" id="slate">Loading tonight's games</div></div></div>
+  <button class="brief" id="brief" hidden aria-label="Read tonight's picks out loud"><svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 7v4M6 4v10M10 1.500v15M14 5v8M17 8v2"/></svg></button>
 </header>
 <div class="wrap" id="notice"></div>
 
 <main class="wrap">
-<section id="v-board">
+<section id="v-picks">
   <div class="board" id="boardgrid" hidden>
     <div class="target">
-      <div class="head">
-        <div><h2 id="t-name"></h2><div class="dim" id="t-sub"></div></div>
-        <div class="pct n" id="t-pct" aria-live="polite"></div>
+      <div class="hud" id="hud">
+        <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
+        <canvas id="holo" role="img"></canvas>
+        <div class="who"><h2 id="t-name"></h2><div id="t-pick"></div><div class="dim" id="t-sub"></div></div>
+        <div class="gauge" id="t-gauge" aria-live="polite"></div>
+        <div class="reads" id="t-reads"></div>
       </div>
-      <canvas id="holo" role="img"></canvas>
-      <div class="statset" id="t-stats" role="group" aria-label="Stat"></div>
-      <div class="pickline">
-        <button class="step" id="dn" aria-label="Lower the line by half">−</button>
-        <div class="lineval"><input id="line" inputmode="decimal" aria-label="Line"><span id="t-src"></span></div>
-        <button class="step" id="up" aria-label="Raise the line by half">+</button>
+      <div class="acts"><button class="cta" id="add"></button><button class="ghost" id="more" aria-expanded="false" aria-controls="details">Details</button></div>
+      <div id="details" hidden>
+        <div class="statset" id="t-stats" role="group" aria-label="Stat"></div>
+        <div class="pickline">
+          <button class="step" id="dn" aria-label="Lower the line by half">−</button>
+          <div class="lineval"><input id="line" inputmode="decimal" aria-label="Line"><span id="t-src"></span></div>
+          <button class="step" id="up" aria-label="Raise the line by half">+</button>
+        </div>
+        <svg id="curve" role="img" aria-label="Chance of each result"></svg>
+        <div class="sides"><button class="side" id="s-over"><span>Over</span><b class="n"></b></button><button class="side" id="s-under"><span>Under</span><b class="n"></b></button></div>
+        <div class="note" id="says"></div>
+        <div class="facts" id="facts"></div>
       </div>
-      <svg id="curve" role="img" aria-label="Chance of each result"></svg>
-      <div class="sides"><button class="side" id="s-over"><span>Over</span><b class="n"></b></button><button class="side" id="s-under"><span>Under</span><b class="n"></b></button></div>
-      <div class="says" id="says"></div>
-      <button class="cta" id="add"></button>
-      <details id="why"><summary>Why it says this</summary><div class="facts" id="facts"></div></details>
     </div>
     <div class="list">
       <div class="call" id="call"></div>
-      <div class="seg" id="mode" role="group" aria-label="Sort the list"><button data-m="best">Best chance</button><button data-m="gap">PrizePicks vs books</button></div>
-      <p class="lead" id="toplead"></p>
-      <div class="scroll" id="filters" role="group" aria-label="Filter by stat"></div>
-      <div id="top"></div>
+      <div id="takes"></div>
+      <div class="find"><input class="search" id="q" type="search" placeholder="Check any player" aria-label="Check any player" autocomplete="off"><div id="found"></div></div>
+      <div id="rest"></div>
     </div>
   </div>
-</section>
-
-<section id="v-radar" class="sec" hidden>
-  <div class="radgrid">
-    <div>
-      <h2>Slate radar</h2>
-      <p class="lead">Every prop tonight. Closer to the center means more likely to hit. Inside the gold circle clears a standard 2-pick Power Play. Tap a dot.</p>
-      <canvas id="rad" role="img" aria-label="Radar of every priced prop tonight"></canvas>
-      <p class="key"><span class="dotk"></span>Model and books agree <span class="dotk o"></span>They disagree</p>
-      <div id="radpick" aria-live="polite"></div>
-    </div>
-    <div><h2>Inside the circle</h2><div id="radlist" style="margin-top:10px"></div></div>
-  </div>
-</section>
-
-<section id="v-players" class="sec" hidden>
-  <h2>Every projection</h2>
-  <p class="lead">What the model expects from each player. Tap a number to load it on the board and test any line.</p>
-  <input class="search" id="q" type="search" placeholder="Find a player or team" aria-label="Find a player or team" autocomplete="off">
-  <div id="plist"></div>
 </section>
 
 <section id="v-entry" class="sec" hidden>
-  <h2>Entry</h2>
-  <p class="lead">Build it here, type in what PrizePicks is paying, and see if it's worth it before you lock it in.</p>
   <div class="slipgrid">
     <div>
-      <div class="auto"><span class="dim">Build the strongest entry for me</span><div id="auto"><button data-n="2">2 picks</button><button data-n="3">3 picks</button><button data-n="4">4 picks</button><button data-n="5">5 picks</button></div></div>
+      <h2>Your entry</h2>
+      <div class="auto"><span class="dim">Fill it with the strongest picks</span><div id="auto"><button data-n="2">Best 2</button><button data-n="3">Best 3</button><button data-n="4">Best 4</button></div></div>
       <div id="legs"></div>
     </div>
     <div id="calc">
       <div class="seg" id="kind" role="group" aria-label="Entry type"><button data-k="power">Power Play</button><button data-k="flex">Flex Play</button></div>
       <div class="two"><label class="fld">Entry ($)<input id="stake" inputmode="decimal" value="10"></label>
-      <label class="fld">Pays if all hit ($)<input id="pay0" inputmode="decimal" placeholder="0"></label>
+      <label class="fld">Pays if all hit ($)<input id="pay0" inputmode="decimal" placeholder="From PrizePicks"></label>
       <label class="fld flex">Pays with 1 miss ($)<input id="pay1" inputmode="decimal" placeholder="0"></label>
       <label class="fld flex" id="f2">Pays with 2 misses ($)<input id="pay2" inputmode="decimal" placeholder="0"></label></div>
       <div id="verdict" aria-live="polite"></div>
@@ -94,14 +77,12 @@
   </div>
 </section>
 
-<section id="v-record" class="sec" hidden>
-  <div class="cols" id="rec"></div>
-</section>
+<section id="v-record" class="sec" hidden><div class="cols" id="rec"></div></section>
 </main>
 <footer class="wrap">These are estimates, not guarantees. If betting stops being fun, call or text 1-800-GAMBLER.</footer>
-<nav aria-label="Views"><div><a href="#board">Board</a><a href="#radar">Radar</a><a href="#players">Players</a><a href="#entry" id="nentry">Entry</a><a href="#record">Record</a></div></nav>
-<script src="engine.js?v=6"></script>
-<script src="scene.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<nav aria-label="Views"><div><a href="#picks">Picks</a><a href="#entry" id="nentry">Entry</a><a href="#record">Record</a></div></nav>
+<script src="engine.js?v=7"></script>
+<script src="scene.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

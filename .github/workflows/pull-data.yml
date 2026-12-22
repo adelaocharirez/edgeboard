@@ -8,6 +8,7 @@ on:
   schedule:
     - cron: "17 11 * * *"        # 5:17 AM Central (standard time)
     - cron: "37 21 * * *"        # 3:37 PM Central (standard time)
+    - cron: "7 16 25 12 *"        # Christmas: first tip is late morning
   push:
     paths:
       - .github/workflows/pull-data.yml

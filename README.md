@@ -1,9 +1,9 @@
-# Edge Board
+# Sixth Man
 
 NBA player prop hub: ranks the over/under picks most likely to hit, with calibrated hit chances,
 the model's projection against the line, and the reasons behind each pick.
 
-- `index.html`: the Edge Board site (served by GitHub Pages)
+- `index.html`: the Sixth Man site (served by GitHub Pages)
 - `board.json`: tonight's projections and lines, rebuilt twice a day
 - `model/`: minutes and stat models, backtest, tuning ([details](model/README.md))
 - `record.json`, `results.json`: the graded record and recent box scores
