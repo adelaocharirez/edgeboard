@@ -156,10 +156,13 @@ def odds_lines(games, day):
     today = datetime.now(timezone.utc)
     days_left = calendar.monthrange(today.year, today.month)[1] - today.day + 1
     n_games = max(1, left // (days_left * RUNS_PER_DAY * len(MARKETS))) if left >= len(MARKETS) else 0
-    names = {(norm(g["home_name"]), norm(g["away_name"])): g["id"] for g in games}
+    # nicknames are unique; cities are not written the same way everywhere (LA / Los Angeles Clippers)
+    nick = lambda n: norm(n).split()[-1] if norm(n) else ""
+    names = {(nick(g["home_name"]), nick(g["away_name"])): g["id"] for g in games}
+    print(f"odds: {left} credits left, budget {n_games} games, {len(r.json())} events listed")
     lines, covered = [], []
     for ev in r.json():
-        gid = names.get((norm(ev["home_team"]), norm(ev["away_team"])))
+        gid = names.get((nick(ev["home_team"]), nick(ev["away_team"])))
         if gid is None or datetime.fromisoformat(ev["commence_time"].replace("Z", "+00:00")).astimezone(ET).date() != day:
             continue
         if len(covered) >= n_games:
@@ -173,9 +176,15 @@ def odds_lines(games, day):
                 break
             if q.ok:
                 break
+            try:                       # the error code only; never the URL, which holds the key
+                why = q.json().get("error_code", "")
+            except ValueError:
+                why = ""
+            print(f"odds: {'/'.join(where)} request refused, HTTP {q.status_code} {why}")
         if q is None or not q.ok:
             continue
         covered.append(gid)
+        print(f"odds: {ev['away_team']} at {ev['home_team']}: " + (", ".join(b["title"] for b in q.json().get("bookmakers", [])) or "no books yet"))
         seen = {}
         for b in q.json().get("bookmakers", []):
             for m in b["markets"]:
