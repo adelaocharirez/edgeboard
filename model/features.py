@@ -57,7 +57,7 @@ def build(logs: pd.DataFrame) -> pd.DataFrame:
     df = df.merge(tg, on=["team", "season", "date"], how="left")
 
     # ---------- matchup: what each opponent allows, by position and stat ----------
-    allowed = df.groupby(["opp", "season", "date", "pos"])[STATS].sum().reset_index().sort_values("date")
+    allowed = df.groupby(["opp", "season", "date", "pos"])[STATS].sum(min_count=1).reset_index().sort_values("date")
     ag = allowed.groupby(["opp", "season", "pos"])
     league = allowed.groupby(["season", "pos"])[STATS].transform(lambda s: s.shift(1).expanding().mean())
     for c in STATS:
@@ -67,9 +67,10 @@ def build(logs: pd.DataFrame) -> pd.DataFrame:
                   on=["opp", "season", "date", "pos"], how="left")
 
     # ---------- pace proxy: total points in a team's games ----------
-    tp = df.groupby(["team", "season", "date"]).pts.sum().reset_index(name="team_pts")
-    tp = tp.merge(tp.rename(columns={"team": "opp", "team_pts": "opp_pts"}), on=["season", "date"])
-    tp = tp[tp.team != tp.opp].drop_duplicates(["team", "season", "date"])
+    # join on the actual opponent (min_count=1 keeps not-yet-played games as missing, not zero)
+    tp = df.groupby(["team", "opp", "season", "date"]).pts.sum(min_count=1).reset_index(name="team_pts")
+    tp = tp.merge(tp.rename(columns={"team": "opp", "opp": "team", "team_pts": "opp_pts"}), on=["team", "opp", "season", "date"])
+    tp = tp.drop_duplicates(["team", "season", "date"])
     tp["game_total"] = tp.team_pts + tp.opp_pts
     tp = tp.sort_values("date")
     tp["pace_team"] = tp.groupby(["team", "season"]).game_total.transform(lambda s: s.shift(1).rolling(15, min_periods=3).mean())

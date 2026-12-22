@@ -1,38 +1,56 @@
-name: Pull NBA data
+name: Update Edge Board
 
-# Pulls real player box scores from ESPN's public feed into model/data/espn/ (one CSV per season).
-# First run fills all seasons since 2016-17; daily runs top up the current season.
+# Morning run: adds last night's box scores and builds tonight's projections.
+# Afternoon run: rebuilds with the latest injury report and, if the ODDS_API_KEY secret
+# exists, real lines. Only the afternoon and manual runs spend odds credits.
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 11 * * *"        # 5:17 AM Central, after last night's games are final
+    - cron: "17 11 * * *"        # 5:17 AM Central (standard time)
+    - cron: "37 21 * * *"        # 3:37 PM Central (standard time)
   push:
     paths:
       - .github/workflows/pull-data.yml
       - model/pull_espn.py
+      - model/daily.py
+      - model/features.py
+      - model/artifacts/**
 
 permissions:
   contents: write
 
+concurrency:
+  group: edge-board
+  cancel-in-progress: false
+
 jobs:
-  pull:
+  update:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install requests pandas
-      - name: Pull box scores from ESPN
+      - run: pip install requests pandas numpy lightgbm
+      - name: Pull new box scores from ESPN
         working-directory: model
         run: python -u pull_espn.py
-      - name: Save the data to the repo
-        if: always()               # keep whatever seasons finished, even if a later one failed
+      - name: Build tonight's board
+        if: always()               # last night's scores failing shouldn't cost you tonight's board
+        working-directory: model
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          SKIP_ODDS: ${{ (github.event.schedule == '17 11 * * *' || github.event_name == 'push') && '1' || '0' }}
+        run: python -u daily.py
+      - name: Save to the repo
+        if: always()               # keep whatever finished
         run: |
           git config user.name "edgeboard-bot"
           git config user.email "edgeboard-bot@users.noreply.github.com"
-          git add -f model/data/espn/*.csv || exit 0
-          git diff --cached --quiet || git commit -m "Update NBA box scores"
-          git pull --rebase -q || true
+          git add -f model/data/espn/*.csv || true
+          git add board.json || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Update box scores and tonight's board"
+          git pull --rebase -q
           git push

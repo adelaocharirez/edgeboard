@@ -251,6 +251,19 @@ def elastic_net(pv, pt, ks):
                 odds_ratio_per_1sd=dict(sorted(odds.items(), key=lambda x: -abs(np.log(x[1])))))
 
 
+def export(mmod, smods, ks, iso):
+    """Save the exact models that were backtested, so daily.py only has to predict."""
+    import gzip
+    art = HERE / "artifacts"
+    art.mkdir(exist_ok=True)
+    for name, m in {"min": mmod, **smods}.items():
+        with gzip.open(art / f"{name}.txt.gz", "wt", compresslevel=9) as f:
+            f.write(m.booster_.model_to_string())
+    json.dump({"features": ALL_FEATURES, "k": {s: {"mu": v[0], "k": v[1]} for s, v in ks.items()},
+               "iso": {"x": [round(float(v), 5) for v in iso.X_thresholds_], "y": [round(float(v), 5) for v in iso.y_thresholds_]}},
+              open(art / "calibration.json", "w"))
+
+
 def main():
     RES.mkdir(exist_ok=True)
     df = pd.read_parquet(DATA / "features.parquet")
@@ -267,6 +280,7 @@ def main():
     ks = fit_spread(val)
     pv = attach_lines(val, lines, ks)
     iso = IsotonicRegression(out_of_bounds="clip", y_min=.02, y_max=.98).fit(pv.p_raw, pv.over)
+    export(mmod, smods, ks, iso)
     pt = attach_lines(test, lines, ks)
     pt["p_over"] = iso.predict(pt.p_raw)
     print("evaluating on untouched test seasons ...")
