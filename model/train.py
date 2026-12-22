@@ -66,14 +66,28 @@ def fit_models(df, feats):
 
 
 def fit_spread(val):
-    """Negative binomial dispersion k per stat, chosen by likelihood on the validation season."""
+    """Negative binomial dispersion k per stat AND per expected-value range: a star's 28-point
+    projection is far more predictable than a bench player's 4, so one k per stat is too crude.
+    Returns {stat: (bin_centers, k_values)}; k_for() interpolates between them."""
     ks = {}
+    grid = np.geomspace(.5, 300, 90)
     for st in STATS:
         mu, y = val[f"mu_{st}"].clip(.05).values, val[st].values
-        grid = np.geomspace(.5, 200, 80)
-        ll = [nbinom.logpmf(y, k, k / (k + mu)).sum() for k in grid]
-        ks[st] = float(grid[int(np.argmax(ll))])
+        edges = np.unique(np.quantile(mu, np.linspace(0, 1, 9)))
+        cen, kk = [], []
+        for a, b in zip(edges[:-1], edges[1:]):
+            m = (mu >= a) & (mu <= b)
+            if m.sum() < 500:
+                continue
+            ll = [nbinom.logpmf(y[m], k, k / (k + mu[m])).sum() for k in grid]
+            cen.append(float(np.median(mu[m]))); kk.append(float(grid[int(np.argmax(ll))]))
+        ks[st] = (cen, kk)
     return ks
+
+
+def k_for(ks, st, mu):
+    cen, kk = ks[st]
+    return np.interp(mu, cen, kk)
 
 
 def p_over(mu, line, k):
@@ -86,7 +100,7 @@ def attach_lines(df, lines, ks):
                                         [lines[f"mu_{s}"].values for s in STATS])]
     lines["actual"] = np.choose(lines.stat.map({s: i for i, s in enumerate(STATS)}).values,
                                 [lines[s].values for s in STATS])
-    lines["p_raw"] = [p_over(m, l, ks[s]) for m, l, s in zip(lines.mu, lines.line, lines.stat)]
+    lines["p_raw"] = [p_over(m, l, k_for(ks, s, m)) for m, l, s in zip(lines.mu, lines.line, lines.stat)]
     lines["over"] = (lines.actual > lines.line).astype(int)
     return lines
 
@@ -220,7 +234,7 @@ def main():
     res, scored = evaluate(pt)
     res["minutes_mae_model"] = round(min_mae, 2)
     res["minutes_mae_last10avg"] = round(min_mae_base, 2)
-    res["nb_spread_k"] = {k: round(v, 2) for k, v in ks.items()}
+    res["nb_spread_k"] = {k: {"at_mu": [round(c, 1) for c in v[0]], "k": [round(x, 1) for x in v[1]]} for k, v in ks.items()}
     base_ll = log_loss(pt.over, pt.p_raw.clip(1e-4, 1 - 1e-4))
     print("feature-group importance (SHAP + drop-a-group retraining) ...")
     res["shap_share_by_group"], res["ablation_logloss_increase"] = importance(df, pt, ks, base_ll)

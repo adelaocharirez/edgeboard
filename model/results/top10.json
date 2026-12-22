@@ -1,68 +1,24 @@
 [
   {
-    "player": "Miles McBride",
-    "team": "NY",
-    "opp": "CHA",
-    "stat": "reb",
-    "line": 1.5,
-    "side": "over",
-    "projection": 3.8,
-    "hit_pct": 87.8,
-    "result": 1
-  },
-  {
     "player": "Rayan Rupert",
     "team": "MEM",
     "opp": "HOU",
-    "stat": "fg3m",
-    "line": 0.5,
+    "stat": "pra",
+    "line": 15.5,
     "side": "over",
-    "projection": 2.3,
-    "hit_pct": 87.8,
+    "projection": 26.5,
+    "hit_pct": 86.2,
     "result": 1
   },
   {
-    "player": "Tyson Etienne",
-    "team": "BKN",
-    "opp": "TOR",
-    "stat": "reb",
-    "line": 0.5,
+    "player": "Rob Dillingham",
+    "team": "CHI",
+    "opp": "DAL",
+    "stat": "pra",
+    "line": 12.5,
     "side": "over",
-    "projection": 2.6,
-    "hit_pct": 87.8,
-    "result": 1
-  },
-  {
-    "player": "Jake LaRavia",
-    "team": "LAL",
-    "opp": "UTAH",
-    "stat": "ast",
-    "line": 0.5,
-    "side": "over",
-    "projection": 2.6,
-    "hit_pct": 87.8,
-    "result": 1
-  },
-  {
-    "player": "Rui Hachimura",
-    "team": "LAL",
-    "opp": "UTAH",
-    "stat": "fg3m",
-    "line": 0.5,
-    "side": "over",
-    "projection": 2.0,
-    "hit_pct": 87.8,
-    "result": 1
-  },
-  {
-    "player": "De'Aaron Fox",
-    "team": "SA",
-    "opp": "DEN",
-    "stat": "fg3m",
-    "line": 0.5,
-    "side": "over",
-    "projection": 2.0,
-    "hit_pct": 87.8,
+    "projection": 21.8,
+    "hit_pct": 86.2,
     "result": 1
   },
   {
@@ -73,18 +29,29 @@
     "line": 0.5,
     "side": "over",
     "projection": 2.3,
-    "hit_pct": 87.8,
+    "hit_pct": 86.2,
     "result": 1
   },
   {
-    "player": "E.J. Liddell",
-    "team": "BKN",
-    "opp": "TOR",
-    "stat": "ast",
+    "player": "Luke Kennard",
+    "team": "LAL",
+    "opp": "UTAH",
+    "stat": "fg3m",
     "line": 0.5,
     "side": "over",
     "projection": 2.2,
-    "hit_pct": 87.8,
+    "hit_pct": 86.2,
+    "result": 0
+  },
+  {
+    "player": "Jeremiah Fears",
+    "team": "NO",
+    "opp": "MIN",
+    "stat": "ast",
+    "line": 3.5,
+    "side": "over",
+    "projection": 6.2,
+    "hit_pct": 86.2,
     "result": 1
   },
   {
@@ -95,18 +62,51 @@
     "line": 2.5,
     "side": "over",
     "projection": 5.2,
-    "hit_pct": 87.8,
+    "hit_pct": 86.2,
     "result": 1
   },
   {
-    "player": "Luke Kennard",
-    "team": "LAL",
-    "opp": "UTAH",
+    "player": "Derik Queen",
+    "team": "NO",
+    "opp": "MIN",
     "stat": "ast",
     "line": 2.5,
     "side": "over",
-    "projection": 6.1,
-    "hit_pct": 87.8,
-    "result": 0
+    "projection": 5.0,
+    "hit_pct": 86.2,
+    "result": 1
+  },
+  {
+    "player": "Miles McBride",
+    "team": "NY",
+    "opp": "CHA",
+    "stat": "reb",
+    "line": 1.5,
+    "side": "over",
+    "projection": 3.8,
+    "hit_pct": 86.2,
+    "result": 1
+  },
+  {
+    "player": "Jake LaRavia",
+    "team": "LAL",
+    "opp": "UTAH",
+    "stat": "ast",
+    "line": 0.5,
+    "side": "over",
+    "projection": 2.6,
+    "hit_pct": 86.2,
+    "result": 1
+  },
+  {
+    "player": "E.J. Liddell",
+    "team": "BKN",
+    "opp": "TOR",
+    "stat": "ast",
+    "line": 0.5,
+    "side": "over",
+    "projection": 2.2,
+    "hit_pct": 86.2,
+    "result": 1
   }
 ]
