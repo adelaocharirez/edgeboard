@@ -6,30 +6,52 @@
     "stat": "pra",
     "line": 15.5,
     "side": "over",
-    "projection": 26.5,
-    "hit_pct": 86.2,
+    "projection": 27.3,
+    "hit_pct": 98.0,
+    "result": 1
+  },
+  {
+    "player": "Jeremiah Fears",
+    "team": "NO",
+    "opp": "MIN",
+    "stat": "pra",
+    "line": 25.5,
+    "side": "over",
+    "projection": 35.4,
+    "hit_pct": 88.6,
     "result": 1
   },
   {
     "player": "Rob Dillingham",
     "team": "CHI",
     "opp": "DAL",
-    "stat": "pra",
-    "line": 12.5,
+    "stat": "ast",
+    "line": 1.5,
     "side": "over",
-    "projection": 21.8,
-    "hit_pct": 86.2,
+    "projection": 3.7,
+    "hit_pct": 88.6,
     "result": 1
   },
   {
-    "player": "Leonard Miller",
+    "player": "Patrick Williams",
     "team": "CHI",
     "opp": "DAL",
-    "stat": "ast",
-    "line": 0.5,
+    "stat": "pts",
+    "line": 6.5,
     "side": "over",
-    "projection": 2.3,
-    "hit_pct": 86.2,
+    "projection": 12.9,
+    "hit_pct": 88.6,
+    "result": 1
+  },
+  {
+    "player": "Ryan Nembhard",
+    "team": "DAL",
+    "opp": "CHI",
+    "stat": "pts",
+    "line": 6.5,
+    "side": "over",
+    "projection": 12.9,
+    "hit_pct": 88.6,
     "result": 1
   },
   {
@@ -39,19 +61,19 @@
     "stat": "fg3m",
     "line": 0.5,
     "side": "over",
-    "projection": 2.2,
-    "hit_pct": 86.2,
+    "projection": 2.4,
+    "hit_pct": 88.6,
     "result": 0
   },
   {
-    "player": "Jeremiah Fears",
-    "team": "NO",
-    "opp": "MIN",
+    "player": "Leonard Miller",
+    "team": "CHI",
+    "opp": "DAL",
     "stat": "ast",
-    "line": 3.5,
+    "line": 0.5,
     "side": "over",
-    "projection": 6.2,
-    "hit_pct": 86.2,
+    "projection": 2.4,
+    "hit_pct": 88.6,
     "result": 1
   },
   {
@@ -61,41 +83,8 @@
     "stat": "ast",
     "line": 2.5,
     "side": "over",
-    "projection": 5.2,
-    "hit_pct": 86.2,
-    "result": 1
-  },
-  {
-    "player": "Derik Queen",
-    "team": "NO",
-    "opp": "MIN",
-    "stat": "ast",
-    "line": 2.5,
-    "side": "over",
     "projection": 5.0,
-    "hit_pct": 86.2,
-    "result": 1
-  },
-  {
-    "player": "Miles McBride",
-    "team": "NY",
-    "opp": "CHA",
-    "stat": "reb",
-    "line": 1.5,
-    "side": "over",
-    "projection": 3.8,
-    "hit_pct": 86.2,
-    "result": 1
-  },
-  {
-    "player": "Jake LaRavia",
-    "team": "LAL",
-    "opp": "UTAH",
-    "stat": "ast",
-    "line": 0.5,
-    "side": "over",
-    "projection": 2.6,
-    "hit_pct": 86.2,
+    "hit_pct": 88.6,
     "result": 1
   },
   {
@@ -106,7 +95,18 @@
     "line": 0.5,
     "side": "over",
     "projection": 2.2,
-    "hit_pct": 86.2,
+    "hit_pct": 88.6,
+    "result": 1
+  },
+  {
+    "player": "Jake LaRavia",
+    "team": "LAL",
+    "opp": "UTAH",
+    "stat": "ast",
+    "line": 0.5,
+    "side": "over",
+    "projection": 2.7,
+    "hit_pct": 88.6,
     "result": 1
   }
 ]

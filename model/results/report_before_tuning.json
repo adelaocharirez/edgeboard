@@ -1,0 +1,295 @@
+{
+  "props_tested": 144567,
+  "logloss_model": 0.6689,
+  "logloss_coinflip": 0.6894,
+  "brier": 0.2382,
+  "auc": 0.6139,
+  "hit_all_model": 0.585,
+  "hit_all_last5_rule": 0.5429,
+  "hit_always_under": 0.457,
+  "calibration": [
+    {
+      "bucket": "50-55%",
+      "n": 63046,
+      "promised": 0.5271,
+      "actual": 0.5267
+    },
+    {
+      "bucket": "55-60%",
+      "n": 35613,
+      "promised": 0.5821,
+      "actual": 0.5799
+    },
+    {
+      "bucket": "60-65%",
+      "n": 16536,
+      "promised": 0.6219,
+      "actual": 0.6203
+    },
+    {
+      "bucket": "65-70%",
+      "n": 15056,
+      "promised": 0.6731,
+      "actual": 0.6652
+    },
+    {
+      "bucket": "70%+",
+      "n": 14316,
+      "promised": 0.7507,
+      "actual": 0.7288
+    }
+  ],
+  "above_6-pick Flex": {
+    "n": 102791,
+    "share": 0.711,
+    "hit": 0.6118
+  },
+  "above_5-pick Flex": {
+    "n": 81521,
+    "share": 0.5639,
+    "hit": 0.63
+  },
+  "above_2-pick Power": {
+    "n": 69882,
+    "share": 0.4834,
+    "hit": 0.6419
+  },
+  "daily_top10_hit": 0.7609,
+  "daily_top10_n": 3124,
+  "sim_6flex_return_per_$1": 6.474,
+  "sim_2power_return_per_$1": 1.946,
+  "sim_days": 312,
+  "segments_confident_picks": {
+    "stat": [
+      {
+        "stat": "ast",
+        "n": 23344,
+        "model_hit": 0.629,
+        "last5_rule_hit": 0.5926
+      },
+      {
+        "stat": "fg3m",
+        "n": 20318,
+        "model_hit": 0.6283,
+        "last5_rule_hit": 0.5921
+      },
+      {
+        "stat": "pra",
+        "n": 19227,
+        "model_hit": 0.5975,
+        "last5_rule_hit": 0.5322
+      },
+      {
+        "stat": "pts",
+        "n": 19008,
+        "model_hit": 0.588,
+        "last5_rule_hit": 0.5192
+      },
+      {
+        "stat": "reb",
+        "n": 20894,
+        "model_hit": 0.6115,
+        "last5_rule_hit": 0.5619
+      }
+    ],
+    "side": [
+      {
+        "side": "over",
+        "n": 74234,
+        "model_hit": 0.6215,
+        "last5_rule_hit": 0.5866
+      },
+      {
+        "side": "under",
+        "n": 28557,
+        "model_hit": 0.5867,
+        "last5_rule_hit": 0.496
+      }
+    ],
+    "b2b_lbl": [
+      {
+        "b2b_lbl": "back-to-back",
+        "n": 18235,
+        "model_hit": 0.6066,
+        "last5_rule_hit": 0.5637
+      },
+      {
+        "b2b_lbl": "rested",
+        "n": 84556,
+        "model_hit": 0.613,
+        "last5_rule_hit": 0.5609
+      }
+    ],
+    "home_lbl": [
+      {
+        "home_lbl": "away",
+        "n": 51503,
+        "model_hit": 0.6107,
+        "last5_rule_hit": 0.5591
+      },
+      {
+        "home_lbl": "home",
+        "n": 51288,
+        "model_hit": 0.613,
+        "last5_rule_hit": 0.5637
+      }
+    ],
+    "star_lbl": [
+      {
+        "star_lbl": "full lineup",
+        "n": 68182,
+        "model_hit": 0.6044,
+        "last5_rule_hit": 0.5529
+      },
+      {
+        "star_lbl": "teammate star out",
+        "n": 34609,
+        "model_hit": 0.6265,
+        "last5_rule_hit": 0.5782
+      }
+    ]
+  },
+  "minutes_mae_model": 4.76,
+  "minutes_mae_last10avg": 5.11,
+  "nb_spread_k": {
+    "pts": {
+      "at_mu": [
+        2.6,
+        4.6,
+        6.2,
+        8.1,
+        10.5,
+        13.0,
+        17.1,
+        24.0
+      ],
+      "k": [
+        0.5,
+        1.0,
+        1.7,
+        2.4,
+        3.7,
+        5.4,
+        7.1,
+        12.7
+      ]
+    },
+    "reb": {
+      "at_mu": [
+        1.2,
+        2.0,
+        2.7,
+        3.3,
+        3.9,
+        4.6,
+        5.8,
+        8.6
+      ],
+      "k": [
+        1.7,
+        3.2,
+        5.4,
+        6.6,
+        9.5,
+        11.0,
+        13.6,
+        19.5
+      ]
+    },
+    "ast": {
+      "at_mu": [
+        0.5,
+        0.8,
+        1.2,
+        1.5,
+        2.1,
+        2.9,
+        4.2,
+        6.1
+      ],
+      "k": [
+        1.5,
+        2.1,
+        4.0,
+        5.8,
+        5.8,
+        8.9,
+        13.6,
+        26.0
+      ]
+    },
+    "fg3m": {
+      "at_mu": [
+        0.1,
+        0.3,
+        0.6,
+        0.9,
+        1.2,
+        1.6,
+        2.0,
+        2.8
+      ],
+      "k": [
+        0.5,
+        1.6,
+        2.1,
+        4.3,
+        5.4,
+        10.2,
+        7.7,
+        21.0
+      ]
+    },
+    "pra": {
+      "at_mu": [
+        4.6,
+        8.1,
+        10.7,
+        13.9,
+        17.4,
+        21.0,
+        26.4,
+        35.2
+      ],
+      "k": [
+        1.0,
+        1.8,
+        2.8,
+        4.0,
+        6.6,
+        8.2,
+        11.8,
+        19.5
+      ]
+    }
+  },
+  "shap_share_by_group": {
+    "form": 0.6654,
+    "minutes_model": 0.1587,
+    "lineup": 0.0722,
+    "minutes": 0.0525,
+    "matchup": 0.0334,
+    "pace": 0.0104,
+    "venue": 0.0058,
+    "rest": 0.0016
+  },
+  "ablation_logloss_increase": {
+    "form": 0.09849,
+    "lineup": 0.00417,
+    "minutes": 0.00087,
+    "matchup": 0.00082,
+    "venue": 0.0001,
+    "rest": -2e-05,
+    "pace": -0.00016
+  },
+  "same_game_correlations": {
+    "same player: pts & 3PM": 0.656,
+    "same player: pts & reb": 0.226,
+    "same player: reb & ast": 0.178,
+    "same player: pts & ast": 0.123,
+    "teammates: star ast & 2nd option pts": 0.11,
+    "opposing stars: pts & pts": 0.07,
+    "teammates (top 2): pts & pts": 0.017,
+    "teammates: top big reb & star reb": 0.011
+  }
+}

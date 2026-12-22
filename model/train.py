@@ -22,6 +22,8 @@ from pathlib import Path
 from scipy.stats import nbinom
 from sklearn.isotonic import IsotonicRegression
 from sklearn.metrics import log_loss, roc_auc_score, brier_score_loss
+from sklearn.linear_model import LogisticRegression
+from sklearn.preprocessing import StandardScaler
 from features import GROUPS, ALL_FEATURES, STATS
 
 HERE = Path(__file__).parent
@@ -33,6 +35,8 @@ FLEX6 = {6: 25, 5: 2, 4: .4}
 POWER2 = 3.0
 PARAMS = dict(learning_rate=.05, num_leaves=31, min_child_samples=80, subsample=.8, subsample_freq=1,
               colsample_bytree=.8, reg_lambda=1.0, n_estimators=400, verbose=-1, n_jobs=2)
+if (HERE / "results" / "tuned_params.json").exists():   # written by tune.py
+    PARAMS = {**json.load(open(HERE / "results" / "tuned_params.json")), "verbose": -1, "n_jobs": 2}
 
 
 def proxy_lines(df):
@@ -130,6 +134,10 @@ def evaluate(props):
     for name, be in BREAKEVEN.items():
         sel = props[props.p_pick >= be]
         out[f"above_{name}"] = dict(n=int(len(sel)), share=round(len(sel) / len(props), 4), hit=round(sel.hit.mean(), 4))
+    # lift, like the datathon's top-10% slide: how the most confident picks do vs all picks
+    top10pct = props[props.p_pick >= props.p_pick.quantile(.9)]
+    out["top_10pct_confident"] = dict(n=int(len(top10pct)), hit=round(top10pct.hit.mean(), 4),
+                                      lift_vs_all=round(top10pct.hit.mean() / props.hit.mean(), 3))
     # daily top 10, one prop per player
     best = props.sort_values("p_pick", ascending=False).drop_duplicates(["date", "player_id"])
     top = best.groupby("date").head(10)
@@ -172,6 +180,9 @@ def importance(df, props_test, ks, base_ll):
         share["minutes_model"] += sv[X.index("pred_min")] / tot / len(STATS)
     shap_share = {k: round(v, 4) for k, v in sorted(share.items(), key=lambda x: -x[1])}
     # ablation: retrain without each group, how much worse do the over/under probabilities get?
+    import os
+    if os.environ.get("SKIP_ABLATION"):
+        return shap_share, {"skipped": "set SKIP_ABLATION to rerun; see earlier report"}
     lines = pd.read_csv(DATA / "lines.csv") if (DATA / "lines.csv").exists() else proxy_lines(df)
     abl = {}
     for g, cols in GROUPS.items():
@@ -212,6 +223,34 @@ def correlations(df, props):
     return dict(sorted(out.items(), key=lambda x: -abs(x[1])))
 
 
+EN_FEATS = ["model_edge", "last5_vs_line", "season_vs_line", "min_trend", "b2b", "rest", "star_out",
+            "missing_min", "home", "opp_allows", "pace_team", "pace_opp"]
+
+
+def en_frame(p, ks):
+    """Features for the readable model, all measured against the line in standard deviations."""
+    k = np.array([k_for(ks, s, m) for s, m in zip(p.stat, p.mu)])
+    sd = np.sqrt(p.mu + p.mu ** 2 / k)
+    pick = lambda base: np.choose(p.stat.map({s: i for i, s in enumerate(STATS)}).values, [p[f"{s}_{base}"].values for s in STATS])
+    opp = np.choose(p.stat.map({s: i for i, s in enumerate(STATS)}).values, [p[f"opp_{s}"].values for s in STATS])
+    return pd.DataFrame({"model_edge": (p.mu - p.line) / sd, "last5_vs_line": (pick("l5") - p.line) / sd,
+                         "season_vs_line": (pick("szn") - p.line) / sd, "min_trend": p.min_trend, "b2b": p.b2b,
+                         "rest": p.rest, "star_out": p.star_out, "missing_min": p.missing_min, "home": p.home,
+                         "opp_allows": opp - 1, "pace_team": p.pace_team, "pace_opp": p.pace_opp}).fillna(0)
+
+
+def elastic_net(pv, pt, ks):
+    """Elastic-net logistic regression on over/under, trained on the validation season, tested on the
+    test seasons: odds ratios per 1 standard deviation of each factor, which anyone can read."""
+    Xv, Xt = en_frame(pv, ks), en_frame(pt, ks)
+    sc = StandardScaler().fit(Xv)
+    m = LogisticRegression(penalty="elasticnet", solver="saga", l1_ratio=.5, C=.5, max_iter=3000).fit(sc.transform(Xv), pv.over)
+    pr = m.predict_proba(sc.transform(Xt))[:, 1]
+    odds = {f: round(float(np.exp(c)), 3) for f, c in zip(EN_FEATS, m.coef_[0])}
+    return dict(auc_test=round(roc_auc_score(pt.over, pr), 4), logloss_test=round(log_loss(pt.over, pr), 4),
+                odds_ratio_per_1sd=dict(sorted(odds.items(), key=lambda x: -abs(np.log(x[1])))))
+
+
 def main():
     RES.mkdir(exist_ok=True)
     df = pd.read_parquet(DATA / "features.parquet")
@@ -235,6 +274,8 @@ def main():
     res["minutes_mae_model"] = round(min_mae, 2)
     res["minutes_mae_last10avg"] = round(min_mae_base, 2)
     res["nb_spread_k"] = {k: {"at_mu": [round(c, 1) for c in v[0]], "k": [round(x, 1) for x in v[1]]} for k, v in ks.items()}
+    res["elastic_net"] = elastic_net(pv, pt, ks)
+    res["params_used"] = {k: v for k, v in PARAMS.items() if k not in ("verbose", "n_jobs")}
     base_ll = log_loss(pt.over, pt.p_raw.clip(1e-4, 1 - 1e-4))
     print("feature-group importance (SHAP + drop-a-group retraining) ...")
     res["shap_share_by_group"], res["ablation_logloss_increase"] = importance(df, pt, ks, base_ll)
