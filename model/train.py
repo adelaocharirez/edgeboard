@@ -28,7 +28,13 @@ from features import GROUPS, ALL_FEATURES, STATS
 
 HERE = Path(__file__).parent
 DATA, RES = HERE / "data", HERE / "results"
-TRAIN, VAL, TEST = [2017, 2018, 2019, 2020, 2021, 2022], [2023], [2024, 2025]
+# research split: the honest two-season backtest. live split (SPLIT=live): the models the site uses,
+# trained through 2024-25, calibrated on 2025-26, checked on the current season, which they never saw.
+import os
+LIVE = os.environ.get("SPLIT") == "live"
+TRAIN, VAL, TEST = ((list(range(2018, 2025)), [2025], [2026]) if LIVE else
+                    ([2017, 2018, 2019, 2020, 2021, 2022], [2023], [2024, 2025]))
+OUTNAME = "report_live.json" if LIVE else "report.json"
 BREAKEVEN = {"6-pick Flex": .542, "5-pick Flex": .550, "2-pick Power": .577}
 # Assumed payouts for the simulation only; PrizePicks changes these, update as needed.
 FLEX6 = {6: 25, 5: 2, 4: .4}
@@ -280,7 +286,10 @@ def main():
     ks = fit_spread(val)
     pv = attach_lines(val, lines, ks)
     iso = IsotonicRegression(out_of_bounds="clip", y_min=.02, y_max=.98).fit(pv.p_raw, pv.over)
-    export(mmod, smods, ks, iso)
+    if LIVE:
+        export(mmod, smods, ks, iso)
+    pt_src = test.copy()
+    pt_src.to_parquet(DATA / f"pred_{'live' if LIVE else 'research'}.parquet")
     pt = attach_lines(test, lines, ks)
     pt["p_over"] = iso.predict(pt.p_raw)
     print("evaluating on untouched test seasons ...")
@@ -298,7 +307,7 @@ def main():
     last = scored[scored.date == scored.date.max()].sort_values("p_pick", ascending=False).drop_duplicates("player_id").head(10)
     top10 = [dict(player=r.player, team=r.team, opp=r.opp, stat=r.stat, line=r.line, side=r.side,
                   projection=round(r.mu, 1), hit_pct=round(100 * r.p_pick, 1), result=int(r.hit)) for r in last.itertuples()]
-    json.dump(res, open(RES / "report.json", "w"), indent=2, default=str)
+    json.dump(res, open(RES / OUTNAME, "w"), indent=2, default=str)
     json.dump(top10, open(RES / "top10.json", "w"), indent=2)
     print(json.dumps({k: v for k, v in res.items() if k not in ("segments_confident_picks",)}, indent=1, default=str))
 

@@ -1,0 +1,194 @@
+"""
+Market check: how sportsbook odds and the model become one percentage.
+
+Why: the model knows stats, schedules and injuries. Sportsbooks also know the news. When the two
+disagree by a lot, the model is usually the one missing something, so its opinion moves the
+market's number a little instead of replacing it.
+
+  1. Each book's over/under odds, minus its cut, give a fair chance at that book's line.
+  2. That chance is turned into an expected stat ("the books expect 17.1 points"), which lets us
+     price ANY line the same way, including goblins and demons.
+  3. final = the market, moved toward the model by `w` on the log-odds scale, with a cap.
+  4. w starts at 0.20 and is re-learned from graded props once there are enough of them.
+
+index.html repeats steps 2 and 3 in JavaScript. Change one, change both.
+"""
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy.stats import nbinom
+
+HERE = Path(__file__).parent
+LEDGER = HERE / "ledger" / "props.csv"
+W0, W_SD = .20, .12          # starting share for the model, and how firmly we hold it
+CAP = 1.0                    # at a 0.20 share the model moves the books' number by 5 points at most
+MIN_GRADED = 150             # props graded before the share is allowed to move
+OVERLAP = 3.0                # one player's props move together, so 3 graded props count as about 1
+STAT_IX = {"pts": 1, "reb": 2, "ast": 3, "fg3m": 4}
+
+logit = lambda p: np.log(np.clip(p, .005, .995) / (1 - np.clip(p, .005, .995)))
+expit = lambda x: 1 / (1 + np.exp(-x))
+
+
+def raw(mu, line, kt):
+    """(P over, P under) before calibration; what's left over on a whole-number line is a push."""
+    mu = max(float(mu), .05)
+    k = float(np.interp(mu, kt["mu"], kt["k"]))
+    p = k / (k + mu)
+    return float(nbinom.sf(np.floor(line), k, p)), float(nbinom.cdf(np.ceil(line) - 1, k, p))
+
+
+def model_probs(mu, line, kt, iso):
+    o, u = raw(mu, line, kt)
+    cal = lambda v: float(np.interp(v, iso["x"], iso["y"]))
+    return cal(o), 1 - cal(1 - u)
+
+
+def implied_mean(line, fair_over, kt):
+    """The expected stat that makes `fair_over` true at this line."""
+    lo, hi = .05, max(4 * line, 6)
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        o, u = raw(mid, line, kt)
+        lo, hi = (mid, hi) if o / max(o + u, 1e-9) < fair_over else (lo, mid)
+    return (lo + hi) / 2
+
+
+def pull(model, market):
+    """How far the model leans from the market, capped so one wild projection can't run the show."""
+    return np.clip(logit(model) - logit(market), -CAP, CAP)
+
+
+def blend(model, market, w):
+    return float(expit(logit(market) + w * pull(model, market)))
+
+
+def market_mean(quotes, kt):
+    """quotes: [(line, over odds, under odds)] in decimal, one or more per book."""
+    out = []
+    for line, o, u in quotes:
+        if o and u and o > 1 and u > 1:
+            out.append(implied_mean(line, (1 / o) / (1 / o + 1 / u), kt))
+    return float(np.median(out)) if out else None
+
+
+# ---------- the ledger: every priced prop, before the game and after ----------
+COLS = ["slate", "g", "id", "player", "team", "s", "line", "src", "mu", "mkt", "p_model", "p_mkt",
+        "p_over", "p_under", "w", "rank", "actual", "result"]
+
+
+def read_ledger():
+    return pd.read_csv(LEDGER, dtype={"g": str, "result": object}) if LEDGER.exists() else pd.DataFrame(columns=COLS)
+
+
+def rank_props(rows):
+    """Top 10 exactly as the site shows it: best side of each prop, one per player, lines you can
+    actually play on PrizePicks when there are at least ten players with one."""
+    pool = [r for r in rows if r["src"] == "PrizePicks"]
+    if len({r["id"] for r in pool}) < 10:
+        pool = rows
+    seen, n = set(), 0
+    for r in rows:
+        r["rank"] = 0
+    for r in sorted(pool, key=lambda r: -max(r["p_over"], r["p_under"])):
+        if r["id"] in seen:
+            continue
+        seen.add(r["id"])
+        n += 1
+        r["rank"] = n
+        if n == 10:
+            break
+    return rows
+
+
+def log_props(rows):
+    """Save tonight's props. A later run the same day replaces the earlier numbers for a game."""
+    if not rows:
+        return
+    old, new = read_ledger(), pd.DataFrame(rows).reindex(columns=COLS)
+    if len(old):
+        old = old[~(old.g.isin(set(new.g)) & old.result.isna())]
+    LEDGER.parent.mkdir(exist_ok=True)
+    out = pd.concat([old, new], ignore_index=True) if len(old) else new
+    out.to_csv(LEDGER, index=False)
+
+
+def grade(logs):
+    """Fill in what happened. A player with no box score in a finished game is void, like PrizePicks."""
+    L = read_ledger()
+    if L.empty:
+        return L
+    logs = logs.assign(game_id=logs.game_id.astype(str))
+    done = set(logs.game_id)
+    act = logs.assign(pra=logs.pts + logs.reb + logs.ast).set_index(["game_id", "player_id"])
+    act = act[~act.index.duplicated()]
+    for i in L.index[L.result.isna() & L.g.isin(done)]:
+        r = L.loc[i]
+        key = (r.g, int(r.id))
+        if key not in act.index:
+            L.loc[i, "result"] = "void"
+            continue
+        v = float(act.loc[key, r.s])
+        L.loc[i, "actual"] = v
+        L.loc[i, "result"] = "over" if v > r.line else "under" if v < r.line else "push"
+    L.to_csv(LEDGER, index=False)
+    return L
+
+
+def learn_weight(L):
+    g = L[L.result.isin(["over", "under"]) & L.p_mkt.notna()] if len(L) else L
+    if len(g) < MIN_GRADED:
+        return W0, len(g)
+    y = (g.result == "over").values.astype(float)
+    b, d = logit(g.p_mkt.values.astype(float)), pull(g.p_model.values.astype(float), g.p_mkt.values.astype(float))
+    grid = np.linspace(0, 1, 101)
+    ll = [np.sum(y * np.log(expit(b + w * d)) + (1 - y) * np.log(1 - expit(b + w * d))) / OVERLAP
+          - .5 * ((w - W0) / W_SD) ** 2 for w in grid]
+    return round(float(grid[int(np.argmax(ll))]), 2), len(g)
+
+
+def record(L, w):
+    """The public scorecard the site reads."""
+    out = dict(w=w, w0=W0, graded=0, days=[], buckets=[], recent=[], brier={})
+    if L.empty:
+        return out
+    L = L[L.result.notna()].copy()
+    d = L[L.result.isin(["over", "under"])].copy()
+    if d.empty:
+        return out
+    d["side"] = np.where(d.p_over >= d.p_under, "over", "under")
+    d["p"] = d[["p_over", "p_under"]].max(axis=1)
+    d["hit"] = (d.side == d.result).astype(int)
+    out["graded"] = int(len(d))
+    top = d[d["rank"] > 0]
+    out["days"] = [dict(d=k, hit=int(x.hit.sum()), n=int(len(x)), exp=round(float(x.p.sum()), 1)) for k, x in top.groupby("slate")][-60:]
+    for lo, hi, nm in ((.5, .525, "50 to 52%"), (.525, .55, "53 to 55%"), (.55, .577, "55 to 58%"), (.577, 1.01, "58% and up")):
+        x = d[(d.p >= lo) & (d.p < hi)]
+        if len(x):
+            out["buckets"].append(dict(b=nm, n=int(len(x)), hit=round(float(x.hit.mean()), 3), said=round(float(x.p.mean()), 3)))
+    m = d[d.p_mkt.notna()]
+    if len(m):
+        y = (m.result == "over").astype(float)
+        comb = m.p_over / (m.p_over + m.p_under)
+        out["brier"] = {k: round(float(((v - y) ** 2).mean()), 4) for k, v in dict(model=m.p_model, market=m.p_mkt, combined=comb).items()}
+    r = L[L["rank"] > 0].sort_values(["slate", "rank"], ascending=[False, True]).head(30)
+    out["recent"] = [dict(d=x.slate, n=x.player, t=x.team, s=x.s, line=x.line, side="over" if x.p_over >= x.p_under else "under",
+                          p=round(float(max(x.p_over, x.p_under)), 3), a=None if pd.isna(x.actual) else x.actual, r=x.result) for x in r.itertuples()]
+    return out
+
+
+def results(logs, days=14):
+    """Final stats by game for the last two weeks, so the site can grade entries saved on a phone."""
+    c = logs[logs.season == logs.season.max()]
+    keep = sorted(c.date.astype(str).unique())[-days:]
+    c = c[c.date.astype(str).isin(keep)]
+    out = {}
+    for r in c.itertuples():
+        out.setdefault(str(r.game_id), {})[str(int(r.player_id))] = [int(r.min), int(r.pts), int(r.reb), int(r.ast), int(r.fg3m)]
+    return out
+
+
+def dump(obj, path):
+    json.dump(obj, open(path, "w"), separators=(",", ":"), allow_nan=False)

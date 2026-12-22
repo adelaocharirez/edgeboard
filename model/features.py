@@ -26,6 +26,10 @@ def _roll(g, col, w):
 def build(logs: pd.DataFrame) -> pd.DataFrame:
     df = logs.copy()
     df["date"] = pd.to_datetime(df["date"])
+    # drop All-Star and exhibition teams (a real team plays 20+ dates in some season we have)
+    n_dates = df.groupby(["team", "season"]).date.nunique().groupby("team").max()
+    real = set(n_dates[n_dates >= 20].index)
+    df = df[df.team.isin(real) & df.opp.isin(real)]
     df["pra"] = df.pts + df.reb + df.ast
     df = df.sort_values(["player_id", "date"]).reset_index(drop=True)
     g = df.groupby(["player_id", "season"], sort=False)
@@ -41,9 +45,19 @@ def build(logs: pd.DataFrame) -> pd.DataFrame:
                          / g["min"].transform(lambda s: s.shift(1).rolling(15, min_periods=1).sum()).replace(0, np.nan))
         df[f"{c}_sd10"] = g[c].transform(lambda s: s.shift(1).rolling(10, min_periods=3).std())
     df["min_trend"] = df.min_l5 - df.min_szn
+    df["min_last"] = g["min"].shift(1)
+    # ---------- role: time off and team changes ----------
+    df["days_since"] = g["date"].diff().dt.days.fillna(30).clip(upper=30)
     # previous season averages help early in a season
     prev = df.groupby(["player_id", "season"])[STATS + ["min"]].mean().reset_index()
     prev["season"] += 1
+    old_team = (df.groupby(["player_id", "season", "team"]).size().reset_index(name="n").sort_values("n")
+                .drop_duplicates(["player_id", "season"], keep="last")[["player_id", "season", "team"]])
+    old_team["season"] += 1
+    df = df.merge(old_team.rename(columns={"team": "prev_team"}), on=["player_id", "season"], how="left")
+    df["new_team"] = np.where(df.prev_team.isna(), np.nan, (df.prev_team != df.team).astype(float))
+    # games he has played for THIS team this season (small right after a trade)
+    df["gp_team"] = df.groupby(["player_id", "season", "team"], sort=False).cumcount()
     df = df.merge(prev.rename(columns={c: f"{c}_prev" for c in STATS + ["min"]}), on=["player_id", "season"], how="left")
 
     # ---------- rest ----------
@@ -79,17 +93,26 @@ def build(logs: pd.DataFrame) -> pd.DataFrame:
     df = df.merge(pace.rename(columns={"team": "opp", "pace_team": "pace_opp"}), on=["opp", "season", "date"], how="left")
 
     # ---------- lineup: who is missing tonight ----------
-    rows = []
+    # A traded player is gone, not missing: his minutes already belong to someone else.
+    last_team = {}
+    for season, t in df.groupby("season"):
+        last_team[season] = t.pivot_table(index="date", columns="player_id", values="team", aggfunc="first").sort_index().ffill().shift(1)
+    rows, avails = [], []
     for (team, season), t in df.groupby(["team", "season"]):
         piv = t.pivot_table(index="date", columns="player_id", values="min", aggfunc="first").sort_index()
         exp_min = piv.shift(1).rolling(10, min_periods=1).mean()      # usual minutes before tonight
         seen = piv.shift(1).rolling(5, min_periods=1).count() > 0       # played in last 5 team games
-        absent = piv.isna() & seen & (exp_min >= 15)
+        still_here = last_team[season].reindex(index=piv.index, columns=piv.columns) == team
+        absent = piv.isna() & seen & (exp_min >= 15) & still_here
         miss = (exp_min.where(absent)).sum(axis=1)
         star = (exp_min.where(absent)).max(axis=1).fillna(0) >= 30
+        # share of the team's last 10 games he played: low means he is just back
+        avail = piv.shift(1).rolling(10, min_periods=1).count() / np.minimum(np.arange(len(piv)), 10).clip(1)[:, None]
+        avails.append(avail.stack().rename("played_l10").reset_index().assign(team=team, season=season))
         rows.append(pd.DataFrame({"team": team, "season": season, "date": piv.index,
                                   "missing_min": miss.values, "star_out": star.astype(int).values}))
     df = df.merge(pd.concat(rows), on=["team", "season", "date"], how="left")
+    df = df.merge(pd.concat(avails), on=["player_id", "team", "season", "date"], how="left")
     df["exp_share_boost"] = df.missing_min * (df.min_l10 / 240)
 
     return df
@@ -98,6 +121,7 @@ def build(logs: pd.DataFrame) -> pd.DataFrame:
 GROUPS = {
     "form": [f"{c}_{w}" for c in STATS for w in ("l5", "l10", "szn", "pm", "sd10", "prev")],
     "minutes": ["min_l5", "min_l10", "min_szn", "min_prev", "min_trend", "gp"],
+    "role": ["new_team", "gp_team", "days_since", "played_l10", "min_last"],
     "rest": ["rest", "b2b", "g_last4d", "g_last6d"],
     "matchup": [f"opp_{c}" for c in STATS],
     "pace": ["pace_team", "pace_opp"],

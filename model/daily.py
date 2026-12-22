@@ -27,6 +27,7 @@ import pandas as pd
 import requests
 
 import features as F
+import market as K
 from pull_espn import BASE, CACHE, get
 
 HERE = Path(__file__).parent
@@ -36,6 +37,7 @@ ET = ZoneInfo("America/New_York")
 STATS = F.STATS
 MARKETS = {"player_points": "pts", "player_rebounds": "reb", "player_assists": "ast",
            "player_threes": "fg3m", "player_points_rebounds_assists": "pra"}
+FANTASY = {"PrizePicks", "Underdog", "Underdog Fantasy", "Pick6", "DraftKings Pick6", "Betr Picks"}   # fixed payouts, so their prices say nothing
 ODDS = "https://api.the-odds-api.com/v4/sports/basketball_nba"
 # Up to 10 named books cost the same as one region. PrizePicks is asked for first; if the provider
 # rejects a name, the call falls back to the plain US sportsbook region.
@@ -142,7 +144,7 @@ def predict(up):
 
 
 # ---------- real lines ----------
-def odds_lines(games, day):
+def odds_lines(games, day, kt):
     key = os.environ.get("ODDS_API_KEY", "").strip()
     if not key or os.environ.get("SKIP_ODDS") == "1":
         return [], ("no key" if not key else "skipped"), []
@@ -196,10 +198,13 @@ def odds_lines(games, day):
         for (nm, st), books in seen.items():
             pp = [pt for b, pt in books if b == "PrizePicks"]
             line = pp[0] if pp else statistics.multimode(pt for _, pt in books)[0]
-            fair = [(1 / v["over"]) / (1 / v["over"] + 1 / v["under"]) for (_, pt), v in books.items()
-                    if pt == line and v.get("over") and v.get("under")]
-            lines.append(dict(g=gid, nm=nm, s=st, line=line, src="PrizePicks" if pp else "sportsbooks", books=len({b for b, _ in books}),
-                              mkt=round(statistics.mean(fair), 3) if fair else None))
+            quotes = [(pt, v.get("over"), v.get("under")) for (b, pt), v in books.items() if b not in FANTASY]
+            mm = K.market_mean(quotes, kt[st])
+            pts = [q[0] for q in quotes]
+            lines.append(dict(g=gid, nm=nm, s=st, line=line, src="PrizePicks" if pp else "sportsbooks",
+                              books=len({b for b, _ in books if b not in FANTASY}), lo=min(pts, default=None), hi=max(pts, default=None),
+                              # with no sportsbook to check, a standard PrizePicks line is itself the market's 50/50 guess
+                              mm=round(mm if mm is not None else K.implied_mean(line, .5, kt[st]), 3), solo=int(mm is None)))
     return lines, "ok", covered
 
 
@@ -210,6 +215,10 @@ def main():
     files = sorted(CACHE.glob("*.csv"))[-2:]                # last season is needed for *_prev features
     logs = pd.concat([pd.read_csv(p) for p in files], ignore_index=True)
     logs["game_id"] = logs.game_id.astype(str)
+    ledger = K.grade(logs)                                  # last night's props, before tonight's go in
+    w, n_graded = K.learn_weight(ledger)
+    print(f"model share {w} from {n_graded} graded props")
+    everything = logs
     logs = logs[pd.to_datetime(logs.date) < pd.Timestamp(day)]
     inj = injuries()
     new, out, status = upcoming_rows(logs, games, inj, day)
@@ -218,9 +227,27 @@ def main():
     up = fix_rest(up, logs, skipped, day)
     up, meta = predict(up)
     up = up[(up.pred_min >= 14) & (up.gp >= 5)]
-    lines, odds_status, covered = odds_lines(games, day)
+    lines, odds_status, covered = odds_lines(games, day, meta["k"])
     by_nm = {norm(p.player): int(p.player_id) for p in up.itertuples()}
-    real = [dict(id=by_nm[l["nm"]], s=l["s"], line=l["line"], src=l["src"], books=l["books"], mkt=l["mkt"]) for l in lines if l["nm"] in by_nm]
+    KEEP = ("s", "line", "src", "books", "lo", "hi", "mm", "solo")
+    real = [dict(id=by_nm[l["nm"]], **{k: l[k] for k in KEEP}) for l in lines if l["nm"] in by_nm]
+    prev = json.load(open(SITE / "board.json")) if (SITE / "board.json").exists() else {}
+    if not real and prev.get("slate") == str(day) and all("mm" in l for l in prev.get("lines", [])):
+        ids = set(by_nm.values())                           # a rebuild without odds keeps today's lines
+        real, covered = [l for l in prev["lines"] if l["id"] in ids], prev["odds"]["games"]
+    info = {int(p.player_id): p._asdict() for p in up.itertuples()}
+    rows = []
+    for l in real:
+        p, kt = info[l["id"]], meta["k"][l["s"]]
+        mo, mu_ = K.model_probs(p[f"mu_{l['s']}"], l["line"], kt, meta["iso"])
+        ko, ku = K.raw(l["mm"], l["line"], kt)
+        rows.append(dict(slate=str(day), g=str(p["game_id"]), id=l["id"], player=p["player"], team=p["team"], s=l["s"], line=l["line"],
+                         src=l["src"], mu=round(float(p[f"mu_{l['s']}"]), 2), mkt=l["mm"], p_model=round(mo, 4), p_mkt=round(ko, 4),
+                         p_over=round(K.blend(mo, ko, w), 4), p_under=round(K.blend(mu_, ku, w), 4), w=w))
+    if lines:
+        K.log_props(K.rank_props(rows))
+    K.dump(K.record(ledger, w), SITE / "record.json")
+    K.dump(K.results(everything), SITE / "results.json")
 
     cur = logs[logs.season == logs.season.max()].sort_values("date")
     hist = {pid: d.tail(10) for pid, d in cur.groupby("player_id")}
@@ -231,8 +258,8 @@ def main():
         players.append(dict(
             id=int(p.player_id), n=p.player, t=p.team, o=p.opp, h=int(p.home), pos=p.pos, g=str(p.game_id),
             q=status.get(p.player_id, ""), min=r(p.pred_min), min10=r(p.min_l10), rest=int(p.rest), b2b=int(p.b2b),
-            miss=r(p.missing_min, 0), star=int(p.star_out),
-            mu={s: r(d[f"mu_{s}"], 2) for s in STATS}, szn={s: r(d[f"{s}_szn"]) for s in STATS},
+            miss=r(p.missing_min, 0), star=int(p.star_out), new=int(p.new_team == 1 and p.gp_team < 82), gpt=int(p.gp_team), off=int(p.days_since), last=r(p.min_last, 0),
+            mu={s: r(d[f"mu_{s}"], 4) for s in STATS}, szn={s: r(d[f"{s}_szn"]) for s in STATS},
             a10={s: r(d[f"{s}_l10"]) for s in STATS}, opp={s: r(d[f"opp_{s}"], 3) for s in STATS},
             log=[[x.date[5:], x.opp, int(x.home), int(x.min), int(x.pts), int(x.reb), int(x.ast), int(x.fg3m)]
                  for x in hist[p.player_id].itertuples()]))
@@ -241,7 +268,7 @@ def main():
                  games=[dict(id=g["id"], home=g["home"], away=g["away"], tip=g["tip"], out=out.get(g["id"], []))
                         for g in sorted(games, key=lambda x: x["tip"])],
                  players=players, lines=real, odds=dict(status=odds_status, games=covered),
-                 injuries=len(inj), k=meta["k"], iso=meta["iso"])
+                 injuries=len(inj), w=w, corr=json.load(open(ART / "corr.json")), k=meta["k"], iso=meta["iso"])
     assert players, "no players on the board"
     json.dump(board, open(SITE / "board.json", "w"), separators=(",", ":"), allow_nan=False)
     print(f"board.json: {len(players)} players, {len(real)} real lines ({odds_status}), {len(inj)} injury listings")
