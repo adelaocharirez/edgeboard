@@ -28,16 +28,16 @@ function calc(p,s,side){const l=lineFor(p,s),o=Engine.price(p.mu[s],l.mm,l.v,B.k
   const m=o.model[side],k=o.market?o.market[side]:null,opp=side=='over'?'under':'over';
   return{p,s,side,l,o,pr:o[side],m,k,agree:!!o.market&&m>=o.model[opp]&&k>=o.market[opp]-.005,split:k!=null&&Math.abs(m-k)>=.15}}
 const val=(g,s)=>s=='pra'?g[4]+g[5]+g[6]:g[IX[s]],game=id=>B.games.find(g=>g.id==id),tip=g=>g?new Date(g.tip).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'';
-function pool(){let a=[];const any=B.lines.length>0;for(const p of B.players)for(const s of ST){if(!p.fav)continue;const l=lineFor(p,s);if(any?!l.real||!l.r||l.r.alt:l.junk)continue;a.push(calc(p,s))}return a}
+function pool(){let a=[];const any=B.lines.length>0;for(const p of B.players)for(const s of ST){if(!p.fav)continue;const l=lineFor(p,s);if(any?!l.real||!l.r||l.r.alt||l.r.solo||l.r.books<3:l.junk)continue;a.push(calc(p,s))}return a}
 // only players from model/roster.json are ever recommended; search still finds anyone
 function playable(a){return B.lines.length?a.filter(c=>c.l.r&&c.l.r.src=='PrizePicks'):a}   // sportsbook-only lines can't be bet on PrizePicks
 const started=g=>Date.now()>+new Date(game(g).tip);
 let allOn=false;
 // an entry needs three picks at the 3-pick bar, or two at the higher 2-pick bar
 const strong=p=>pct(p)>=55;   // judged on the number shown, so the page never contradicts itself
-function verdict(t){if(!B.lines.length||allOn)return{yes:[],ok:false};const ok=t.filter(c=>c.agree),a=ok.filter(c=>strong(c.pr)),b=ok.filter(c=>pct(c.pr)>=58),pays=(x,n)=>x.length>=n&&PAYS[n]*x.slice(0,n).reduce((m,c)=>m*c.pr,1)>=1;return pays(a,3)?{yes:a,ok:true,n:3}:pays(b,2)?{yes:b,ok:true,n:2}:{yes:a,ok:false}}
+function verdict(t){if(!B.lines.length||allOn)return{yes:[],ok:false};const ok=t,a=ok.filter(c=>strong(c.pr)),b=ok.filter(c=>pct(c.pr)>=58),pays=(x,n)=>x.length>=n&&PAYS[n]*x.slice(0,n).reduce((m,c)=>m*c.pr,1)>=1;return pays(a,3)?{yes:a,ok:true,n:3}:pays(b,2)?{yes:b,ok:true,n:2}:{yes:a,ok:false}}
 const early=()=>B.lines.length&&!allOn&&Date.now()<dropAt()&&+new Date(B.lines_at||B.built)<dropAt();
-function best(n){const seen=new Set;return playable(pool().filter(c=>allOn||!started(c.p.g))).sort((a,b)=>b.pr-a.pr).filter(c=>!seen.has(c.p.id)&&seen.add(c.p.id)).slice(0,n)}
+function best(n){const seen=new Set;return playable(pool().filter(c=>allOn||!started(c.p.g))).sort((a,b)=>pct(b.pr)-pct(a.pr)||b.m-a.m).filter(c=>!seen.has(c.p.id)&&seen.add(c.p.id)).slice(0,n)}
 
 // ---------- the target ----------
 let shown=0,ani=0;
@@ -55,7 +55,7 @@ function says(c){let h='';
   $('t-reads').innerHTML=c.k==null?`<span class="gold">${c.l.real?'Model only':'Practice line'}</span>`:`<span>Model<b class="n">${pct(c.m)}%</b></span><span>${c.l.r.solo?'PrizePicks':'Sportsbooks'}<b class="n">${pct(c.k)}%</b></span>`;
   if(c.k==null)h=c.l.real?'No sportsbook has posted this one, so nothing is checking the model.':'This is a practice line made from his recent average. Set the real one to get a real number.';
   else if(c.l.r&&c.l.r.alt&&c.l.v==c.l.post)h='This looks like a discounted or boosted line. It pays differently, so a high percentage here is not a better bet.';
-  else if(c.split)h=`The model and the ${c.l.r.solo?'line':'sportsbooks'} are ${pct(Math.abs(c.m-c.k))} points apart. They see news it can't, so the final number stays close to theirs.`;
+  else if(c.split)h=`The model and the ${c.l.r.solo?'line':'sportsbooks'} are ${pct(Math.abs(c.m-c.k))} points apart. They see news it can't, so the number shown is theirs.`;
   $('says').innerHTML=h;$('says').className='note gold';$('says').hidden=!h}
 function facts(c,h){const p=c.p,s=c.s,f=[],d=p.min-p.min10,G=game(p.g),o=p.opp[s]-1;
   f.push([`Last ${p.log.length} games`,`hit <b class="n">${h}</b>, average <b class="n">${p.a10[s].toFixed(1)}</b>`]);
@@ -131,6 +131,8 @@ function record(){let h='';const C=REC;
   h+='<div><h2>Sixth Man\'s record</h2>';
   if(C&&C.graded){const k=C.take||{hit:0,n:0,exp:0},hit=k.hit,n=k.n,ex=k.exp,A=C.all;
     h+=`<p class="lead">Only counts picks at 55% or better, the ones it says to take. They're saved before the games and graded the next morning.</p><div class="tot"><div><b class="n">${hit}-${n-hit}</b><span>Strong picks</span></div><div><b class="n">${n?pct(hit/n):0}%</b><span>Hit rate</span></div><div><b class="n">${n?pct(ex/n):0}%</b><span>It expected</span></div></div>`;
+    const cl=C.close||{n:0},bf=C.before;h+=`<p class="lead">${cl.n?`Lines moved our way after the pick on <b class="n">${cl.ours} of ${cl.n}</b>, and against us on ${cl.against}. More with us than against means the gaps are real.`:'Each pick\'s line gets checked again before tip-off, to see if it moved our way. None checked yet.'}</p>`;
+    if(bf&&bf.n)h+=`<p class="lead">This count started over when the picks switched to PrizePicks gaps. The old way went ${bf.hit} of ${bf.n}.</p>`;
     if(n<200)h+=`<p class="lead gold">${n} picks is too few to judge. Give it about 200.</p>`;
     if(A&&A.n>n)h+=`<p class="lead">Everything it listed, including the passes: ${A.hit} of ${A.n}. By night:</p>`;
     h+=C.days.slice(-10).reverse().map(d=>bar(new Date(d.d+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'}),d.hit/d.n*100,`${d.hit} of ${d.n}`)).join('');
@@ -142,7 +144,7 @@ function record(){let h='';const C=REC;
   if(D.length)h+=`<div class="tot"><div><b class="n ${pd-st<0?'red':'cy'}">${money(pd-st)}</b><span>Profit</span></div><div><b class="n">${D.filter(e=>e.paid>e.stake).length} of ${D.length}</b><span>Made money</span></div><div><b class="n">${money(st)}</b><span>Put in</span></div></div>`;
   h+=saved.map((e,i)=>`<div class="ent"><header><b>${new Date(e.slate+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'})}, ${e.legs.length}-pick ${e.kind=='flex'?'Flex':'Power'}, ${money(e.stake)}</b><button class="x" data-del="${i}">Delete</button></header>${e.legs.map(l=>`<div class="dim">${esc(l.n)} ${l.side} ${l.line} ${word(l.s)}${l.r=='hit'?` <b class="cy">Hit (${l.a})</b>`:l.r=='miss'?` <b class="red">Miss (${l.a})</b>`:l.r=='void'?' <b class="gold">Void</b>':''}</div>`).join('')}${e.st=='open'?`<span class="dim">Waiting on results. Had a ${pct(e.p)}% chance to go perfect.</span>`:`<label>${e.st=='check'&&e.paid==null?'<span class="gold">A pick was voided. What did it pay?</span>':'Paid'} $<input data-paid="${i}" inputmode="decimal" value="${e.paid??''}"></label>`}</div>`).join('')||'<p class="lead">Nothing saved yet. Build an entry and tap Save this entry.</p>';
   h+='</div>';
-  if(R&&RL)h+=`<div><details><summary>How good is the model?</summary><p class="lead">On ${RL.props_tested.toLocaleString()} props from this season it never trained on, it picked the right side <b style="color:var(--ink)">${(RL.hit_all_model*100).toFixed(1)}%</b> of the time. Going by the last 5 games gets ${(RL.hit_all_last5_rule*100).toFixed(1)}%. Those lines were made from averages, so expect less against real ones.</p>${RL.calibration.map(c=>bar('Said '+c.bucket.replace('-',' to '),c.actual*100,pct(c.actual)+'%',c.promised*100)).join('')}<p class="lead" style="margin-top:8px">Bar: how often they hit. Gold mark: what it said.</p><p class="lead">On the site, sportsbooks set the number and the model nudges it by a ${pct(B?B.w:.2)}% share. That share adjusts itself once 150 real props are graded.</p></details></div>`;
+  if(R&&RL)h+=`<div><details><summary>How good is the model?</summary><p class="lead">On ${RL.props_tested.toLocaleString()} props from this season it never trained on, it picked the right side <b style="color:var(--ink)">${(RL.hit_all_model*100).toFixed(1)}%</b> of the time. Going by the last 5 games gets ${(RL.hit_all_last5_rule*100).toFixed(1)}%. Those lines were made from averages, so expect less against real ones.</p>${RL.calibration.map(c=>bar('Said '+c.bucket.replace('-',' to '),c.actual*100,pct(c.actual)+'%',c.promised*100)).join('')}<p class="lead" style="margin-top:8px">Bar: how often they hit. Gold mark: what it said.</p><p class="lead">Against real lines it was less accurate than the sportsbooks. So picks come from the gap between PrizePicks and the books, and the model only breaks ties.</p></details></div>`;
   $('rec').innerHTML=h}
 
 // ---------- spoken briefing ----------

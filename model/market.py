@@ -8,8 +8,10 @@ market's number a little instead of replacing it.
   1. Each book's over/under odds, minus its cut, give a fair chance at that book's line.
   2. That chance is turned into an expected stat ("the books expect 17.1 points"), which lets us
      price ANY line the same way, including goblins and demons.
-  3. final = the market, moved toward the model by `w` on the log-odds scale, with a cap.
-  4. w starts at 0.20 and is re-learned from graded props once there are enough of them.
+  3. The pick is the gap: PrizePicks' line priced by the other books. On real lines the model was less
+     accurate than the books, so its share `w` is 0 and it only breaks ties.
+  4. Every pick's line is checked again just before tip-off. If the books keep moving our way, the
+     gaps are real, and that shows up long before wins and losses can prove it.
 
 index.html repeats steps 2 and 3 in JavaScript. Change one, change both.
 """
@@ -22,7 +24,10 @@ from scipy.stats import nbinom
 
 HERE = Path(__file__).parent
 LEDGER = HERE / "ledger" / "props.csv"
-W0, W_SD = .20, .12          # starting share for the model, and how firmly we hold it
+W0, W_SD = .20, .12          # for the "what share would the model earn?" check; the site uses SHARE
+SHARE = 0.0                  # the model's say in the final number
+RULE = "gap"                 # picks made this way are scored apart from the older ones
+MIN_BOOKS = 3                # books needed before their number counts
 CAP = 1.0                    # at a 0.20 share the model moves the books' number by 5 points at most
 TAKE = .545                  # what each leg of a standard 3-pick Power Play (6x) needs
 MIN_GRADED = 150             # props graded before the share is allowed to move
@@ -77,11 +82,13 @@ def market_mean(quotes, kt):
 
 # ---------- the ledger: every priced prop, before the game and after ----------
 COLS = ["slate", "g", "id", "player", "team", "s", "line", "src", "mu", "mkt", "p_model", "p_mkt",
-        "p_over", "p_under", "w", "rank", "actual", "result"]
+        "p_over", "p_under", "w", "rank", "actual", "result", "rule", "close", "close_at"]
 
 
 def read_ledger():
-    return pd.read_csv(LEDGER, dtype={"g": str, "result": object}) if LEDGER.exists() else pd.DataFrame(columns=COLS)
+    if not LEDGER.exists():
+        return pd.DataFrame(columns=COLS)
+    return pd.read_csv(LEDGER, dtype={"g": str, "result": object, "rule": object, "close_at": object}).reindex(columns=COLS)
 
 
 def locked(L, slate, games):
@@ -91,14 +98,29 @@ def locked(L, slate, games):
     return [int(x) for x in L[(L.slate == slate) & (L["rank"] > 0) & ~L.g.isin(games)].id]
 
 
+def pick_order(r):
+    """Biggest gap first. The model only decides between picks showing the same percentage."""
+    over = r["p_over"] >= r["p_under"]
+    return -int(100 * max(r["p_over"], r["p_under"]) + .5), -(r["p_model"] if over else 1 - r["p_model"])
+
+
+def closing(L):
+    """Did the books move toward our side between the pick and tip-off?"""
+    c = L[(L["rank"] > 0) & (L.rule == RULE) & L.close.notna()]
+    if c.empty:
+        return dict(n=0, ours=0, against=0)
+    move = (c.close - c.mkt) / c.mkt * np.where(c.p_over >= c.p_under, 1, -1)
+    return dict(n=int(len(c)), ours=int((move > .01).sum()), against=int((move < -.01).sum()))
+
+
 def rank_props(rows, already=()):
     """The picks exactly as the site shows them: players on the roster only, standard PrizePicks lines
     only (nothing else can be bet at the standard payout), best side of each prop, one per player."""
-    pool = [r for r in rows if r.get("fav") and r["src"] == "PrizePicks" and not r.get("alt")]
+    pool = [r for r in rows if r.get("fav") and r["src"] == "PrizePicks" and not r.get("alt") and r.get("books", 0) >= MIN_BOOKS]
     seen, n = set(already), len(already)
     for r in rows:
         r["rank"] = 0
-    for r in sorted(pool, key=lambda r: -max(r["p_over"], r["p_under"])):
+    for r in sorted(pool, key=pick_order):
         if r["id"] in seen:
             continue
         if n >= 10:
@@ -169,7 +191,10 @@ def record(L, w):
     d["p"] = d[["p_over", "p_under"]].max(axis=1)
     d["hit"] = (d.side == d.result).astype(int)
     out["graded"] = int(len(d))
-    top = d[d["rank"] > 0]
+    out["close"] = closing(L)
+    top = d[(d["rank"] > 0) & (d.rule == RULE)]
+    past = d[(d["rank"] > 0) & (d.rule != RULE)]
+    out["before"] = dict(hit=int(past.hit.sum()), n=int(len(past)))
     tally = lambda x: dict(hit=int(x.hit.sum()), n=int(len(x)), exp=round(float(x.p.sum()), 1))
     out["take"], out["all"] = tally(top[top.p >= TAKE]), tally(top)
     out["days"] = [dict(d=k, hit=int(x.hit.sum()), n=int(len(x)), exp=round(float(x.p.sum()), 1)) for k, x in top.groupby("slate")][-60:]

@@ -44,7 +44,9 @@ ODDS = "https://api.the-odds-api.com/v4/sports/basketball_nba"
 BOOKS = "prizepicks,draftkings,fanduel,betmgm,williamhill_us,betrivers,bovada"
 RUNS_PER_DAY = 1          # credits are paced for one load of lines per slate
 LOAD_HOURS = 5            # load lines once the first tip is this close
-ALT_GAP = .08             # a PrizePicks line this far from the books' 50/50 is a discount or boosted line
+ALT_GAP = .12             # a PrizePicks line this far from the books' 50/50 is a discount or boosted line
+CLOSE_HOURS = 1.25        # check a pick's closing line inside this long before its tip-off
+CLOSE_RESERVE = 10        # credits kept back each day for closing lines
 
 
 def norm(s):
@@ -159,9 +161,9 @@ def lines_due(day, games, prev):
     return hours <= LOAD_HOURS and not have
 
 
-def is_alt(src, line, over, under):
+def is_alt(src, both, over, under):
     """Discounted and boosted PrizePicks lines pay differently, so their chance can't be compared with the bar."""
-    return src == "PrizePicks" and abs(over / max(over + under, 1e-9) - .5) > ALT_GAP
+    return src == "PrizePicks" and (not both or abs(over / max(over + under, 1e-9) - .5) > ALT_GAP)
 
 
 def odds_lines(games, day, kt, first=(), due=True):
@@ -177,12 +179,13 @@ def odds_lines(games, day, kt, first=(), due=True):
     left = int(float(r.headers.get("x-requests-remaining", 0) or 0))
     today = datetime.now(timezone.utc)
     days_left = calendar.monthrange(today.year, today.month)[1] - today.day + 1
-    n_games = max(1, left // (days_left * RUNS_PER_DAY * len(MARKETS))) if left >= len(MARKETS) else 0
+    daily = left // (days_left * RUNS_PER_DAY) - CLOSE_RESERVE
+    n_games = max(1, daily // len(MARKETS)) if left >= len(MARKETS) else 0
     # nicknames are unique; cities are not written the same way everywhere (LA / Los Angeles Clippers)
     nick = lambda n: norm(n).split()[-1] if norm(n) else ""
     names = {(nick(g["home_name"]), nick(g["away_name"])): g["id"] for g in games}
     print(f"odds: {left} credits left, budget {n_games} games, {len(r.json())} events listed")
-    lines, covered = [], []
+    lines, covered, tally = [], [], {}
     # credits are limited, so games with the most roster players get lines first
     gid_of = lambda ev: names.get((nick(ev["home_team"]), nick(ev["away_team"])))
     for ev in sorted(r.json(), key=lambda ev: -list(first).count(gid_of(ev))):
@@ -218,16 +221,67 @@ def odds_lines(games, day, kt, first=(), due=True):
                         continue
                     seen.setdefault((norm(o["description"]), st), {}).setdefault((b["title"], o["point"]), {})[o["name"].lower()] = o["price"]
         for (nm, st), books in seen.items():
-            pp = [pt for b, pt in books if b == "PrizePicks"]
-            line = pp[0] if pp else statistics.multimode(pt for _, pt in books)[0]
+            pp = {pt: v for (b, pt), v in books.items() if b == "PrizePicks"}
             quotes = [(pt, v.get("over"), v.get("under")) for (b, pt), v in books.items() if b not in FANTASY]
             mm = K.market_mean(quotes, kt[st])
             pts = [q[0] for q in quotes]
-            lines.append(dict(g=gid, nm=nm, s=st, line=line, src="PrizePicks" if pp else "sportsbooks",
+            # with several PrizePicks lines, the standard one has both sides and sits nearest the books
+            far = lambda pt: abs(K.raw(mm, pt, kt[st])[0] - .5) if mm is not None else 0
+            line = min(pp, key=lambda pt: (not {"over", "under"} <= set(pp[pt]), far(pt))) if pp else statistics.multimode(pt for _, pt in books)[0]
+            both = int(bool(pp) and {"over", "under"} <= set(pp[line]))
+            tally[(len(pp), both)] = tally.get((len(pp), both), 0) + 1
+            lines.append(dict(g=gid, nm=nm, s=st, line=line, src="PrizePicks" if pp else "sportsbooks", both=both,
                               books=len({b for b, _ in books if b not in FANTASY}), lo=min(pts, default=None), hi=max(pts, default=None),
                               # with no sportsbook to check, a standard PrizePicks line is itself the market's 50/50 guess
                               mm=round(mm if mm is not None else K.implied_mean(line, .5, kt[st]), 3), solo=int(mm is None)))
+    print("odds: PrizePicks (lines per prop, both sides posted): count", tally)
     return lines, "ok", covered
+
+
+def closing_lines(day, games, ledger, kt):
+    """Look up each pick's line once more just before tip-off, paying only for the markets we picked."""
+    key, now = os.environ.get("ODDS_API_KEY", "").strip(), datetime.now(timezone.utc)
+    if not key or ledger.empty or "close" not in ledger:
+        return
+    tips = {g["id"]: (datetime.fromisoformat(g["tip"].replace("Z", "+00:00")) - now).total_seconds() / 3600 for g in games}
+    want = ledger[(ledger.slate == str(day)) & (ledger["rank"] > 0) & (ledger.rule == K.RULE) & ledger.close.isna()]
+    want = want[want.g.map(lambda g: 0 < tips.get(g, 99) <= CLOSE_HOURS)]
+    if want.empty:
+        return
+    nick = lambda n: norm(n).split()[-1] if norm(n) else ""
+    try:
+        r = requests.get(f"{ODDS}/events", params={"apiKey": key}, timeout=30)
+        events = {(nick(e["home_team"]), nick(e["away_team"])): e["id"] for e in r.json()} if r.ok else {}
+    except requests.RequestException:
+        return
+    code = {v: k for k, v in MARKETS.items()}
+    L = K.read_ledger()
+    L["close_at"] = L["close_at"].astype(object)
+    for g in games:
+        w = want[want.g == g["id"]]
+        eid = events.get((nick(g["home_name"]), nick(g["away_name"])))
+        if w.empty or not eid:
+            continue
+        try:
+            q = requests.get(f"{ODDS}/events/{eid}/odds", timeout=30, params={
+                "apiKey": key, "markets": ",".join(sorted({code[s] for s in w.s})), "oddsFormat": "decimal", "bookmakers": BOOKS})
+        except requests.RequestException:
+            continue
+        if not q.ok:
+            continue
+        got = {}
+        for b in q.json().get("bookmakers", []):
+            for m in b["markets"] if b["title"] not in FANTASY else []:
+                for o in m["outcomes"]:
+                    if o.get("point") is not None and o.get("description"):
+                        got.setdefault((norm(o["description"]), MARKETS.get(m["key"])), {}).setdefault((b["title"], o["point"]), {})[o["name"].lower()] = o["price"]
+        for i, p in w.iterrows():
+            mm = K.market_mean([(pt, v.get("over"), v.get("under")) for (_, pt), v in got.get((norm(p.player), p.s), {}).items()], kt[p.s])
+            if mm is not None:
+                m = (L.g == p.g) & (L.id == p.id) & (L.s == p.s)
+                L.loc[m, "close"], L.loc[m, "close_at"] = round(mm, 3), now.isoformat(timespec="seconds")
+                print(f"closing line saved: {p.player} {p.s}")
+    L.to_csv(K.LEDGER, index=False)
 
 
 # ---------- output ----------
@@ -236,6 +290,7 @@ def main():
     print(f"slate {day}: {len(games)} games")
     prev = json.load(open(SITE / "board.json")) if (SITE / "board.json").exists() else {}
     due = lines_due(day, games, prev)
+    closing_lines(day, games, K.read_ledger(), json.load(open(ART / "calibration.json"))["k"])
     if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not due and prev.get("slate") == str(day):
         age = datetime.now(timezone.utc) - datetime.fromisoformat(prev["built"])
         if age < timedelta(hours=5):
@@ -245,8 +300,9 @@ def main():
     logs = pd.concat([pd.read_csv(p) for p in files], ignore_index=True)
     logs["game_id"] = logs.game_id.astype(str)
     ledger = K.grade(logs)                                  # last night's props, before tonight's go in
-    w, n_graded = K.learn_weight(ledger)
-    print(f"model share {w} from {n_graded} graded props")
+    earned, n_graded = K.learn_weight(ledger)
+    w = K.SHARE
+    print(f"model share {w}; it would have earned {earned} on {n_graded} graded props")
     everything = logs
     logs = logs[pd.to_datetime(logs.date) < pd.Timestamp(day)]
     inj = injuries()
@@ -259,7 +315,7 @@ def main():
     roster = {norm(n) for n in json.load(open(HERE / "roster.json"))}   # the only players the site recommends
     lines, odds_status, covered = odds_lines(games, day, meta["k"], [str(p.game_id) for p in up.itertuples() if norm(p.player) in roster], due)
     by_nm = {norm(p.player): int(p.player_id) for p in up.itertuples()}
-    KEEP = ("s", "line", "src", "books", "lo", "hi", "mm", "solo")
+    KEEP = ("s", "line", "src", "both", "books", "lo", "hi", "mm", "solo")
     real = [dict(id=by_nm[l["nm"]], **{k: l[k] for k in KEEP}) for l in lines if l["nm"] in by_nm]
     lines_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     if not real and prev.get("slate") == str(day) and all("mm" in l for l in prev.get("lines", [])):
@@ -268,11 +324,11 @@ def main():
     info = {int(p.player_id): p._asdict() for p in up.itertuples()}
     rows = []
     for l in real:
-        l["alt"] = int(is_alt(l["src"], l["line"], *K.raw(l["mm"], l["line"], meta["k"][l["s"]])))
+        l["alt"] = int(is_alt(l["src"], l.get("both", 1), *K.raw(l["mm"], l["line"], meta["k"][l["s"]])))
         p, kt = info[l["id"]], meta["k"][l["s"]]
         mo, mu_ = K.model_probs(p[f"mu_{l['s']}"], l["line"], kt, meta["iso"])
         ko, ku = K.raw(l["mm"], l["line"], kt)
-        rows.append(dict(fav=norm(p["player"]) in roster, alt=l["alt"], slate=str(day), g=str(p["game_id"]), id=l["id"], player=p["player"], team=p["team"], s=l["s"], line=l["line"],
+        rows.append(dict(fav=norm(p["player"]) in roster, alt=l["alt"], books=l["books"], rule=K.RULE, slate=str(day), g=str(p["game_id"]), id=l["id"], player=p["player"], team=p["team"], s=l["s"], line=l["line"],
                          src=l["src"], mu=round(float(p[f"mu_{l['s']}"]), 2), mkt=l["mm"], p_model=round(mo, 4), p_mkt=round(ko, 4),
                          p_over=round(K.blend(mo, ko, w), 4), p_under=round(K.blend(mu_, ku, w), 4), w=w))
     if lines:
