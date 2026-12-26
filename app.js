@@ -28,14 +28,14 @@ function calc(p,s,side){const l=lineFor(p,s),o=Engine.price(p.mu[s],l.mm,l.v,B.k
   const m=o.model[side],k=o.market?o.market[side]:null,opp=side=='over'?'under':'over';
   return{p,s,side,l,o,pr:o[side],m,k,agree:!!o.market&&m>=o.model[opp]&&k>=o.market[opp]-.005,split:k!=null&&Math.abs(m-k)>=.15}}
 const val=(g,s)=>s=='pra'?g[4]+g[5]+g[6]:g[IX[s]],game=id=>B.games.find(g=>g.id==id),tip=g=>g?new Date(g.tip).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'';
-function pool(){let a=[];const any=B.lines.length>0;for(const p of B.players)for(const s of ST){if(!p.fav)continue;const l=lineFor(p,s);if(any?!l.real||!l.r:l.junk)continue;a.push(calc(p,s))}return a}
+function pool(){let a=[];const any=B.lines.length>0;for(const p of B.players)for(const s of ST){if(!p.fav)continue;const l=lineFor(p,s);if(any?!l.real||!l.r||l.r.alt:l.junk)continue;a.push(calc(p,s))}return a}
 // only players from model/roster.json are ever recommended; search still finds anyone
-function playable(a){const pp=a.filter(c=>c.l.r&&c.l.r.src=='PrizePicks');return new Set(pp.map(c=>c.p.id)).size>=3?pp:a}
+function playable(a){return B.lines.length?a.filter(c=>c.l.r&&c.l.r.src=='PrizePicks'):a}   // sportsbook-only lines can't be bet on PrizePicks
 const started=g=>Date.now()>+new Date(game(g).tip);
 let allOn=false;
 // an entry needs three picks at the 3-pick bar, or two at the higher 2-pick bar
 const strong=p=>pct(p)>=55;   // judged on the number shown, so the page never contradicts itself
-function verdict(t){if(!B.lines.length||allOn)return{yes:[],ok:false};const a=t.filter(c=>strong(c.pr)),b=t.filter(c=>pct(c.pr)>=58),pays=(x,n)=>x.length>=n&&PAYS[n]*x.slice(0,n).reduce((m,c)=>m*c.pr,1)>=1;return pays(a,3)?{yes:a,ok:true,n:3}:pays(b,2)?{yes:b,ok:true,n:2}:{yes:a,ok:false}}
+function verdict(t){if(!B.lines.length||allOn)return{yes:[],ok:false};const ok=t.filter(c=>c.agree),a=ok.filter(c=>strong(c.pr)),b=ok.filter(c=>pct(c.pr)>=58),pays=(x,n)=>x.length>=n&&PAYS[n]*x.slice(0,n).reduce((m,c)=>m*c.pr,1)>=1;return pays(a,3)?{yes:a,ok:true,n:3}:pays(b,2)?{yes:b,ok:true,n:2}:{yes:a,ok:false}}
 const early=()=>B.lines.length&&!allOn&&Date.now()<dropAt()&&+new Date(B.lines_at||B.built)<dropAt();
 function best(n){const seen=new Set;return playable(pool().filter(c=>allOn||!started(c.p.g))).sort((a,b)=>b.pr-a.pr).filter(c=>!seen.has(c.p.id)&&seen.add(c.p.id)).slice(0,n)}
 
@@ -54,6 +54,7 @@ function curve(c){const W=$('curve').clientWidth||358,H=112,s=c.s,kt=B.k[s],mu=M
 function says(c){let h='';
   $('t-reads').innerHTML=c.k==null?`<span class="gold">${c.l.real?'Model only':'Practice line'}</span>`:`<span>Model<b class="n">${pct(c.m)}%</b></span><span>${c.l.r.solo?'PrizePicks':'Sportsbooks'}<b class="n">${pct(c.k)}%</b></span>`;
   if(c.k==null)h=c.l.real?'No sportsbook has posted this one, so nothing is checking the model.':'This is a practice line made from his recent average. Set the real one to get a real number.';
+  else if(c.l.r&&c.l.r.alt&&c.l.v==c.l.post)h='This looks like a discounted or boosted line. It pays differently, so a high percentage here is not a better bet.';
   else if(c.split)h=`The model and the ${c.l.r.solo?'line':'sportsbooks'} are ${pct(Math.abs(c.m-c.k))} points apart. They see news it can't, so the final number stays close to theirs.`;
   $('says').innerHTML=h;$('says').className='note gold';$('says').hidden=!h}
 function facts(c,h){const p=c.p,s=c.s,f=[],d=p.min-p.min10,G=game(p.g),o=p.opp[s]-1;
@@ -78,8 +79,8 @@ function show(fresh,keep){const c=calc(sel.p,sel.s,sel.side),p=c.p;sel.side=c.si
 // ---------- the list ----------
 const inSlip=c=>slip.some(x=>x.id==c.p.id&&x.s==c.s);
 const row=c=>`<div class="row ${sel&&sel.p==c.p&&sel.s==c.s?'sel':''}"><button class="go" data-id="${c.p.id}" data-s="${c.s}" data-side="${c.side}" aria-label="${esc(c.p.n)}, ${c.side} ${c.l.v} ${word(c.s)}, ${pct(c.pr)}%"><span class="rx">${gauge(c.pr,false,c.l.real)}</span><span><span class="nm">${esc(c.p.n)}</span><span class="bet">${Side(c.side)} ${c.l.v} ${word(c.s)}</span><span class="sub">${c.p.t} ${c.p.h?'vs':'at'} ${c.p.o}, ${started(c.p.g)?'started':tip(game(c.p.g))}${c.p.q?`, <span class="gold">${esc(c.p.q)}</span>`:''}${B.lines.length&&!c.l.real?', <span class="gold">practice line</span>':''}</span></span></button><button class="plus ${inSlip(c)?'on':''}" data-id="${c.p.id}" data-s="${c.s}" data-side="${c.side}" aria-label="${inSlip(c)?'Remove from':'Add to'} entry">${inSlip(c)?'✓':'+'}</button></div>`;
-// the afternoon update posts lines at 21:37 UTC, or 16:07 on Christmas
-const dropAt=()=>+new Date(B.slate+(B.slate.slice(5)=='12-25'?'T16:07:00Z':'T21:37:00Z'));
+// lines load once the first game is under 5 hours away; allow an hour for the job to start
+const dropAt=()=>Math.min(...B.games.map(g=>+new Date(g.tip)))-4*36e5;
 function drop(){const t=dropAt(),m=Math.round((t-Date.now())/6e4),at=new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   return m<=0?{big:'Picks are on the way',sub:'The update is running late. Refresh in a few minutes.'}:{big:m<90?`Picks drop in ${m} min`:`Picks drop in ${Math.round(m/60)} hours`,sub:`Real lines load around ${at}, and this turns into the list to take. Below is an early look using practice lines.`}}
 function list(){const t=best(10),live=B.lines.length>0,V=verdict(t),yes=V.yes,no=t.filter(c=>!yes.includes(c));let a,b;

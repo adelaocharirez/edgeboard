@@ -84,24 +84,28 @@ def read_ledger():
     return pd.read_csv(LEDGER, dtype={"g": str, "result": object}) if LEDGER.exists() else pd.DataFrame(columns=COLS)
 
 
-def rank_props(rows):
-    """The picks exactly as the site shows them: players on the roster only, best side of each prop,
-    one per player, PrizePicks lines only once at least three of those players have one."""
-    mine = [r for r in rows if r.get("fav")]
-    pool = [r for r in mine if r["src"] == "PrizePicks"]
-    if len({r["id"] for r in pool}) < 3:
-        pool = mine
-    seen, n = set(), 0
+def locked(L, slate, games):
+    """Picks already ranked today in games that have started. Those stay picks, win or lose."""
+    if L.empty:
+        return []
+    return [int(x) for x in L[(L.slate == slate) & (L["rank"] > 0) & ~L.g.isin(games)].id]
+
+
+def rank_props(rows, already=()):
+    """The picks exactly as the site shows them: players on the roster only, standard PrizePicks lines
+    only (nothing else can be bet at the standard payout), best side of each prop, one per player."""
+    pool = [r for r in rows if r.get("fav") and r["src"] == "PrizePicks" and not r.get("alt")]
+    seen, n = set(already), len(already)
     for r in rows:
         r["rank"] = 0
     for r in sorted(pool, key=lambda r: -max(r["p_over"], r["p_under"])):
         if r["id"] in seen:
             continue
+        if n >= 10:
+            break
         seen.add(r["id"])
         n += 1
         r["rank"] = n
-        if n == 10:
-            break
     return rows
 
 
@@ -140,7 +144,8 @@ def grade(logs):
 
 
 def learn_weight(L):
-    g = L[L.result.isin(["over", "under"]) & L.p_mkt.notna()] if len(L) else L
+    # whole-number lines can push, which would read as a lean to the under
+    g = L[L.result.isin(["over", "under"]) & L.p_mkt.notna() & (L.line % 1 != 0)] if len(L) else L
     if len(g) < MIN_GRADED:
         return W0, len(g)
     y = (g.result == "over").values.astype(float)

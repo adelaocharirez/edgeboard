@@ -1,0 +1,49 @@
+{
+ "test_7030": {
+  "split_date": "2024-02-28",
+  "half_life": null,
+  "n": 188293.0,
+  "hit": 0.5888,
+  "last5": 0.5431,
+  "logloss": 0.6667,
+  "hit55": 0.6244,
+  "said55": 0.6294,
+  "min_mae": 4.6258,
+  "pts_mae": 4.4813,
+  "pts_mae_l10": 4.6669
+ },
+ "live now: through spring 2025": {
+  "n": 9464.0,
+  "hit": 0.5822,
+  "last5": 0.5372,
+  "logloss": 0.668,
+  "hit55": 0.6218,
+  "said55": 0.6147,
+  "min_mae": 4.3216,
+  "pts_mae": 4.3976,
+  "pts_mae_l10": 4.5137,
+  "real_lines": {
+   "n": 532,
+   "hit": 0.5376,
+   "brier": 0.2533,
+   "brier_books": 0.2473
+  }
+ },
+ "through Nov 2026": {
+  "n": 9464.0,
+  "hit": 0.5831,
+  "last5": 0.5372,
+  "logloss": 0.6676,
+  "hit55": 0.6233,
+  "said55": 0.6153,
+  "min_mae": 4.3111,
+  "pts_mae": 4.3836,
+  "pts_mae_l10": 4.5137,
+  "real_lines": {
+   "n": 532,
+   "hit": 0.5357,
+   "brier": 0.2526,
+   "brier_books": 0.2473
+  }
+ }
+}

@@ -37,3 +37,9 @@ validate 2023, test 2024–2025. `data/lines.csv` (columns: game_id, player_id, 
 only needed for the backtest. Your PrizePicks history is the first source of real lines.
 
 API keys (The Odds API, SportsGameOdds) go in a `.env` file on your laptop, never in chat.
+
+## 70/30 test (`split7030.py`)
+Oldest 70% of games to learn, newest 30% to test, in time order. Results are in `results/split_7030.json`.
+Against stand-in lines the model beats a last-5 average. Against real lines it does not beat the
+sportsbooks on its own, so the books' number leads and the model only nudges it.
+`refresh.py` refits the site's models on every game so far.

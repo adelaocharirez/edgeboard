@@ -42,7 +42,9 @@ ODDS = "https://api.the-odds-api.com/v4/sports/basketball_nba"
 # Up to 10 named books cost the same as one region. PrizePicks is asked for first; if the provider
 # rejects a name, the call falls back to the plain US sportsbook region.
 BOOKS = "prizepicks,draftkings,fanduel,betmgm,williamhill_us,betrivers,bovada"
-RUNS_PER_DAY = 1          # only the afternoon run spends odds credits
+RUNS_PER_DAY = 1          # credits are paced for one load of lines per slate
+LOAD_HOURS = 5            # load lines once the first tip is this close
+ALT_GAP = .08             # a PrizePicks line this far from the books' 50/50 is a discount or boosted line
 
 
 def norm(s):
@@ -144,9 +146,27 @@ def predict(up):
 
 
 # ---------- real lines ----------
-def odds_lines(games, day, kt, first=()):
+def lines_due(day, games, prev):
+    """GitHub starts scheduled runs hours late, so many runs are scheduled and this decides which one
+    spends credits: the first one inside the window before the slate's first tip."""
+    if os.environ.get("GITHUB_EVENT_NAME") != "schedule":
+        return os.environ.get("SKIP_ODDS") != "1"
+    first = min(datetime.fromisoformat(g["tip"].replace("Z", "+00:00")) for g in games)
+    hours = (first - datetime.now(timezone.utc)).total_seconds() / 3600
+    have = prev.get("slate") == str(day) and prev.get("lines")
+    if have:                    # early lines, or an afternoon load when only the late games are left
+        have = first - datetime.fromisoformat(prev["lines_at"]) <= timedelta(hours=LOAD_HOURS)
+    return hours <= LOAD_HOURS and not have
+
+
+def is_alt(src, line, over, under):
+    """Discounted and boosted PrizePicks lines pay differently, so their chance can't be compared with the bar."""
+    return src == "PrizePicks" and abs(over / max(over + under, 1e-9) - .5) > ALT_GAP
+
+
+def odds_lines(games, day, kt, first=(), due=True):
     key = os.environ.get("ODDS_API_KEY", "").strip()
-    if not key or os.environ.get("SKIP_ODDS") == "1":
+    if not key or not due:
         return [], ("no key" if not key else "skipped"), []
     try:
         r = requests.get(f"{ODDS}/events", params={"apiKey": key}, timeout=30)
@@ -214,6 +234,13 @@ def odds_lines(games, day, kt, first=()):
 def main():
     day, games, skipped = find_slate()
     print(f"slate {day}: {len(games)} games")
+    prev = json.load(open(SITE / "board.json")) if (SITE / "board.json").exists() else {}
+    due = lines_due(day, games, prev)
+    if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not due and prev.get("slate") == str(day):
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(prev["built"])
+        if age < timedelta(hours=5):
+            print("nothing new to do")
+            return
     files = sorted(CACHE.glob("*.csv"))[-2:]                # last season is needed for *_prev features
     logs = pd.concat([pd.read_csv(p) for p in files], ignore_index=True)
     logs["game_id"] = logs.game_id.astype(str)
@@ -230,26 +257,26 @@ def main():
     up, meta = predict(up)
     up = up[(up.pred_min >= 14) & (up.gp >= 5)]
     roster = {norm(n) for n in json.load(open(HERE / "roster.json"))}   # the only players the site recommends
-    lines, odds_status, covered = odds_lines(games, day, meta["k"], [str(p.game_id) for p in up.itertuples() if norm(p.player) in roster])
+    lines, odds_status, covered = odds_lines(games, day, meta["k"], [str(p.game_id) for p in up.itertuples() if norm(p.player) in roster], due)
     by_nm = {norm(p.player): int(p.player_id) for p in up.itertuples()}
     KEEP = ("s", "line", "src", "books", "lo", "hi", "mm", "solo")
     real = [dict(id=by_nm[l["nm"]], **{k: l[k] for k in KEEP}) for l in lines if l["nm"] in by_nm]
     lines_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    prev = json.load(open(SITE / "board.json")) if (SITE / "board.json").exists() else {}
     if not real and prev.get("slate") == str(day) and all("mm" in l for l in prev.get("lines", [])):
         ids = set(by_nm.values())                           # a rebuild without odds keeps today's lines
         real, covered, lines_at = [l for l in prev["lines"] if l["id"] in ids], prev["odds"]["games"], prev.get("lines_at", prev["built"])
     info = {int(p.player_id): p._asdict() for p in up.itertuples()}
     rows = []
     for l in real:
+        l["alt"] = int(is_alt(l["src"], l["line"], *K.raw(l["mm"], l["line"], meta["k"][l["s"]])))
         p, kt = info[l["id"]], meta["k"][l["s"]]
         mo, mu_ = K.model_probs(p[f"mu_{l['s']}"], l["line"], kt, meta["iso"])
         ko, ku = K.raw(l["mm"], l["line"], kt)
-        rows.append(dict(fav=norm(p["player"]) in roster, slate=str(day), g=str(p["game_id"]), id=l["id"], player=p["player"], team=p["team"], s=l["s"], line=l["line"],
+        rows.append(dict(fav=norm(p["player"]) in roster, alt=l["alt"], slate=str(day), g=str(p["game_id"]), id=l["id"], player=p["player"], team=p["team"], s=l["s"], line=l["line"],
                          src=l["src"], mu=round(float(p[f"mu_{l['s']}"]), 2), mkt=l["mm"], p_model=round(mo, 4), p_mkt=round(ko, 4),
                          p_over=round(K.blend(mo, ko, w), 4), p_under=round(K.blend(mu_, ku, w), 4), w=w))
     if lines:
-        K.log_props(K.rank_props(rows))
+        K.log_props(K.rank_props(rows, K.locked(ledger, str(day), {r["g"] for r in rows})))
     K.dump(K.record(ledger, w), SITE / "record.json")
     K.dump(K.results(everything), SITE / "results.json")
 

@@ -1,14 +1,13 @@
 name: Update Edge Board
 
-# Morning run: adds last night's box scores and builds tonight's projections.
-# Afternoon run: rebuilds with the latest injury report and, if the ODDS_API_KEY secret
-# exists, real lines. Only the afternoon and manual runs spend odds credits.
+# GitHub starts scheduled runs late, sometimes by hours, so there are many of them. daily.py decides
+# what each one does: load real lines once per slate, in the 5 hours before the first tip (the only
+# time odds credits are spent, besides manual runs), refresh an old board, or nothing.
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 11 * * *"        # 5:17 AM Central (standard time)
-    - cron: "37 21 * * *"        # 3:37 PM Central (standard time)
-    - cron: "7 16 25 12 *"        # Christmas: first tip is late morning
+    - cron: "17,47 11-23 * * *"
+    - cron: "17 0-2 * * *"
   push:
     paths:
       - .github/workflows/pull-data.yml
@@ -44,7 +43,7 @@ jobs:
         working-directory: model
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          SKIP_ODDS: ${{ (github.event.schedule == '17 11 * * *' || github.event_name == 'push') && '1' || '0' }}
+          SKIP_ODDS: ${{ github.event_name == 'push' && '1' || '0' }}
         run: python -u daily.py
       - name: Save to the repo
         if: always()               # keep whatever finished
