@@ -32,9 +32,11 @@
 
   // one prop, fully priced. mm is what the sportsbooks expect; null when there are no books to check
   function price(mu, mm, line, kt, iso, w) {
-    const model = modelProbs(mu, line, kt, iso);
+    // a push drops the leg instead of losing it, so compare the two sides without it
+    const noPush = r => { const t = Math.max(r.over + r.under, 1e-9); return { over: r.over / t, under: r.under / t }; };
+    const model = noPush(modelProbs(mu, line, kt, iso));
     if (mm == null) return { over: model.over, under: model.under, model, market: null };
-    const market = raw(mm, line, kt);
+    const market = noPush(raw(mm, line, kt));
     return { over: blend(model.over, market.over, w), under: blend(model.under, market.under, w), model, market };
   }
   // chance of each exact outcome, for the curve

@@ -33,9 +33,10 @@ function pool(){let a=[];const any=B.lines.length>0;for(const p of B.players)for
 function playable(a){return B.lines.length?a.filter(c=>c.l.r&&c.l.r.src=='PrizePicks'):a}   // sportsbook-only lines can't be bet on PrizePicks
 const started=g=>Date.now()>+new Date(game(g).tip);
 let allOn=false;
-// an entry needs three picks at the 3-pick bar, or two at the higher 2-pick bar
-const strong=p=>pct(p)>=55;   // judged on the number shown, so the page never contradicts itself
-function verdict(t){if(!B.lines.length||allOn)return{yes:[],ok:false};const ok=t,a=ok.filter(c=>strong(c.pr)),b=ok.filter(c=>pct(c.pr)>=58),pays=(x,n)=>x.length>=n&&PAYS[n]*x.slice(0,n).reduce((m,c)=>m*c.pr,1)>=1;return pays(a,3)?{yes:a,ok:true,n:3}:pays(b,2)?{yes:b,ok:true,n:2}:{yes:a,ok:false}}
+const strong=p=>pct(p)>=55;   // colors the ring; judged on the number shown
+// one 3-pick every night. Whether it is worth playing is said in words, never hidden
+function trio(t){const a=t.slice(0,3);if(a.length==3&&new Set(a.map(c=>c.p.t)).size==1){const o=t.find(c=>c.p.t!=a[0].p.t);if(o)a[2]=o}return a}
+function verdict(t){if(!B.lines.length||allOn)return{yes:[],ok:false,all:0};const yes=trio(t),all=yes.length==3?Engine.simulate(yes.map(simLeg),B.corr)[3]:0;return{yes,all,ok:all*PAYS[3]>=1}}
 const early=()=>B.lines.length&&!allOn&&Date.now()<dropAt()&&+new Date(B.lines_at||B.built)<dropAt();
 function best(n){const seen=new Set;return playable(pool().filter(c=>allOn||!started(c.p.g))).sort((a,b)=>pct(b.pr)-pct(a.pr)||b.m-a.m).filter(c=>!seen.has(c.p.id)&&seen.add(c.p.id)).slice(0,n)}
 
@@ -52,10 +53,10 @@ function curve(c){const W=$('curve').clientWidth||358,H=112,s=c.s,kt=B.k[s],mu=M
   if(c.l.mm!=null&&!c.l.r.solo)o+=mk(c.l.mm,'Books expect',2,'#e2f6fc')+mk(c.p.mu[s],'Model expects',19,'#8bb0bf');else o+=mk(c.p.mu[s],'Model expects',2,'#e2f6fc');
   $('curve').setAttribute('viewBox',`0 0 ${W} ${H}`);$('curve').innerHTML=o}
 function says(c){let h='';
-  $('t-reads').innerHTML=c.k==null?`<span class="gold">${c.l.real?'Model only':'Practice line'}</span>`:`<span>Model<b class="n">${pct(c.m)}%</b></span><span>${c.l.r.solo?'PrizePicks':'Sportsbooks'}<b class="n">${pct(c.k)}%</b></span>`;
+  $('t-reads').innerHTML=c.k!=null&&!B.w?'':c.k==null?`<span class="gold">${c.l.real?'Model only':'Practice line'}</span>`:`<span>Model<b class="n">${pct(c.m)}%</b></span><span>${c.l.r.solo?'PrizePicks':'Sportsbooks'}<b class="n">${pct(c.k)}%</b></span>`;
   if(c.k==null)h=c.l.real?'No sportsbook has posted this one, so nothing is checking the model.':'This is a practice line made from his recent average. Set the real one to get a real number.';
   else if(c.l.r&&c.l.r.alt&&c.l.v==c.l.post)h='This looks like a discounted or boosted line. It pays differently, so a high percentage here is not a better bet.';
-  else if(c.split)h=`The model and the ${c.l.r.solo?'line':'sportsbooks'} are ${pct(Math.abs(c.m-c.k))} points apart. They see news it can't, so the number shown is theirs.`;
+  else if(c.split&&B.w)h=`The model and the ${c.l.r.solo?'line':'sportsbooks'} are ${pct(Math.abs(c.m-c.k))} points apart. They see news it can't, so the number shown is theirs.`;
   $('says').innerHTML=h;$('says').className='note gold';$('says').hidden=!h}
 function facts(c,h){const p=c.p,s=c.s,f=[],d=p.min-p.min10,G=game(p.g),o=p.opp[s]-1;
   f.push([`Last ${p.log.length} games`,`hit <b class="n">${h}</b>, average <b class="n">${p.a10[s].toFixed(1)}</b>`]);
@@ -87,12 +88,11 @@ function list(){const t=best(10),live=B.lines.length>0,V=verdict(t),yes=V.yes,no
   if(!live){const d=drop();a=allOn?'Tonight\'s games are on':d.big;b=allOn?'Tomorrow\'s picks load in the morning.':d.sub}
   else if(allOn){a='Tonight\'s games are on';b='Results show up in Record tomorrow morning.'}
   else if(!t.length){a='None of your players tonight';b='Nobody you\'ve played before has a line. You can still check anyone below.'}
-  else if(!yes.length){a='Take nothing right now';b='None of your players is strong enough to beat the payout. Skipping is the right play.'}
-  else if(!V.ok){a='Not enough to play yet';b=`${yes.length==1?'Only one of your players is':`Only ${yes.length} of your players are`} strong enough. You need three at 55% for a 3-pick, or two at 58% for a 2-pick.`}
-  else{a=`Take these ${yes.length}`;b=V.n==3?'Each one clears 55%, what a standard 3-pick at 6x needs. That\'s the white mark on the ring.':'Play these as a 2-pick. Each one clears 58%, what a standard 2-pick at 3x needs.'}
+  else if(yes.length<3){a=`Only ${yes.length} of your players tonight`;b='A 3-pick needs three, so there isn\'t one from your list.'}
+  else{a=`Tonight\'s 3-pick: ${V.ok?'strong':'thin'}`;b=`About ${pct(V.all)}% to hit all three. A 6x payout needs 17%. ${V.ok?'The odds are on your side.':'It loses a little over time, so keep it small or sit out.'}`}
   if(early())b+=` These are early lines. They update around ${new Date(dropAt()).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`;
-  $('call').innerHTML=`${a}<span>${b}</span>`;$('takes').innerHTML=yes.map(row).join('');
-  $('rest').innerHTML=no.length?`<div class="gt">${!live?'Early look at your players':allOn?'Tonight\'s picks':'Your players to pass on'}</div><div class="${live?'pass':''}">${no.map(row).join('')}</div>`:''}
+  $('call').innerHTML=`${a}<span>${b}</span>`;$('takes').innerHTML=yes.map(row).join('')+(yes.length==3?'<button class="cta" id="all3" style="width:100%;margin:14px 0 4px">Add all 3</button>':'');
+  $('rest').innerHTML=no.length?`<div class="gt">${!live?'Early look at your players':allOn?'Tonight\'s picks':'Next best'}</div><div>${no.map(row).join('')}</div>`:''}
 function find(){const q=$('q').value.trim().toLowerCase();if(q.length<2){$('found').innerHTML='';return}
   const h=B.players.filter(p=>(p.n+' '+p.t).toLowerCase().includes(q)).slice(0,8).map(p=>{const a=ST.map(s=>calc(p,s)).sort((a,b)=>b.pr-a.pr);return a.find(c=>c.l.r)||a.find(c=>c.l.real)||a.find(c=>!c.l.junk)||calc(p,'pts')});
   $('found').innerHTML=h.map(row).join('')||'<p class="lead">He isn\'t projected for this slate. Check the spelling, or he may be out.</p>'}
@@ -102,7 +102,7 @@ const num=i=>parseFloat(String($(i).value).replace(',','.'))||0;
 const legs=()=>slip.map(x=>({...calc(B.players.find(p=>p.id==x.id),x.s,x.side)}));
 const simLeg=c=>({p:c.pr,side:c.side,s:c.s,id:c.p.id,t:c.p.t,g:c.p.g});
 function keepSlip(){store.set('eb-slip-'+B.slate,slip)}
-function auto(n){const t=best(60).filter(c=>B.lines.length?1:!c.l.junk),pickd=[];for(const c of t){if(pickd.length==n)break;if(pickd.length==n-1&&n>1&&new Set(pickd.map(x=>x.p.t)).size==1&&c.p.t==pickd[0].p.t)continue;pickd.push(c)}slip=pickd.map(c=>({id:c.p.id,s:c.s,side:c.side}));keepSlip();entry();show()}
+function auto(n){const t=best(60).filter(c=>B.lines.length?1:!c.l.junk),pickd=[];if(n==3)pickd.push(...trio(t));for(const c of t){if(pickd.length==n)break;if(pickd.length==n-1&&n>1&&new Set(pickd.map(x=>x.p.t)).size==1&&c.p.t==pickd[0].p.t)continue;pickd.push(c)}slip=pickd.map(c=>({id:c.p.id,s:c.s,side:c.side}));keepSlip();entry();show()}
 function entry(){slip=slip.filter(x=>B.players.some(p=>p.id==x.id));const L=legs(),n=L.length;$('nentry').textContent=n?`Entry (${n})`:'Entry';$('calc').hidden=!n;
   $('legs').innerHTML=L.map((c,i)=>`<div class="leg"><div><b style="font-weight:600">${esc(c.p.n)}</b><div class="dim">${Side(c.side)} ${c.l.v} ${NAME[c.s]}${c.l.real?'':', <span class="gold">practice line</span>'}</div></div><b class="n" style="font-size:26px">${pct(c.pr)}%</b><button class="x" data-i="${i}" aria-label="Remove ${esc(c.p.n)}">×</button></div>`).join('')||'<p class="lead">Empty. Tap a button above, or tap + next to any pick.</p>';
   for(const b of $('kind').children)b.setAttribute('aria-pressed',b.dataset.k==kind);const fx=kind=='flex';document.querySelectorAll('.fld.flex').forEach(e=>e.hidden=!fx);$('f2').hidden=!fx||n<5;if(!n)return;
@@ -131,6 +131,7 @@ function record(){let h='';const C=REC;
   h+='<div><h2>Sixth Man\'s record</h2>';
   if(C&&C.graded){const k=C.take||{hit:0,n:0,exp:0},hit=k.hit,n=k.n,ex=k.exp,A=C.all;
     h+=`<p class="lead">Only counts picks at 55% or better, the ones it says to take. They're saved before the games and graded the next morning.</p><div class="tot"><div><b class="n">${hit}-${n-hit}</b><span>Strong picks</span></div><div><b class="n">${n?pct(hit/n):0}%</b><span>Hit rate</span></div><div><b class="n">${n?pct(ex/n):0}%</b><span>It expected</span></div></div>`;
+    const T3=C.three||[],w3=T3.filter(x=>x.hit==3&&x.n==3).length;if(T3.length)h+=`<p class="lead">Nightly 3-pick: <b class="n">${w3} of ${T3.length}</b> hit all three. Legs: ${T3.reduce((a,x)=>a+x.hit,0)} of ${T3.reduce((a,x)=>a+x.n,0)}.</p>`;
     const cl=C.close||{n:0},bf=C.before;h+=`<p class="lead">${cl.n?`Lines moved our way after the pick on <b class="n">${cl.ours} of ${cl.n}</b>, and against us on ${cl.against}. More with us than against means the gaps are real.`:'Each pick\'s line gets checked again before tip-off, to see if it moved our way. None checked yet.'}</p>`;
     if(bf&&bf.n)h+=`<p class="lead">This count started over when the picks switched to PrizePicks gaps. The old way went ${bf.hit} of ${bf.n}.</p>`;
     if(n<200)h+=`<p class="lead gold">${n} picks is too few to judge. Give it about 200.</p>`;
@@ -153,8 +154,8 @@ function brief(){const s=window.speechSynthesis;if(s.speaking){s.cancel();$('bri
   if(!T.length)return;const o=[`Good ${h<12?'morning':h<18?'afternoon':'evening'}. Sixth Man here. ${B.games.length==1?'One game':B.games.length+' games'} on the slate.`];
   if(allOn)o.push('Tonight\'s games have started. I\'ll have your results in the morning.');
   else if(!live)o.push(`${drop().big}. Early on, I'm watching ${T.slice(0,3).map(c=>c.p.n).join(', ')}.`);
-  else if(!Y.length)o.push('I don\'t like anything enough to take it. My advice is to sit this one out.');
-  else if(!V.ok)o.push(`I like ${Y.map(say).join('. And ')}. But that's not enough to build an entry, so hold off for now.`);
+  else if(Y.length<3)o.push('Not enough of your players have lines for a 3-pick.');
+  else if(!V.ok)o.push(`Tonight's best three are ${Y.map(say).join('. And ')}. It's a thin one, so keep it small or sit out.`);
   else{o.push(`I like ${Y.length==1?'one pick':Y.length+' picks'}. ${Y.slice(0,4).map(say).join('. ')}.`);const b=Y.find(c=>c.p.b2b);if(b)o.push(`Note, ${b.p.n} is on a back-to-back.`);const w=Y.find(c=>c.split);if(w)o.push(`Check the news on ${w.p.n} first. The sportsbooks and I disagree.`)}
   const u=new SpeechSynthesisUtterance(o.join(' ')),v=s.getVoices();u.voice=v.find(x=>x.lang=='en-GB'&&/daniel|arthur|male|george|ryan/i.test(x.name))||v.find(x=>x.lang=='en-GB')||null;if(u.voice)u.lang='en-GB';u.rate=1.02;u.onend=u.onerror=()=>$('brief').classList.remove('on');$('brief').classList.add('on');s.speak(u)}
 
@@ -177,7 +178,7 @@ function bind(){const near=(e,q)=>e.target.closest(q);
   for(const s of['over','under'])$('s-'+s).onclick=()=>{sel.side=s;const x=slip.find(x=>x.id==sel.p.id&&x.s==sel.s);if(x){x.side=s;keepSlip();entry()}show()};
   $('add').onclick=()=>toggle(sel.p.id,sel.s,sel.side);
   $('legs').onclick=e=>{const b=near(e,'.x');if(b){slip.splice(+b.dataset.i,1);keepSlip();entry();show()}};
-  $('auto').onclick=e=>{const b=near(e,'button');if(b)auto(+b.dataset.n)};$('kind').onclick=e=>{const b=near(e,'button');if(b){kind=b.dataset.k;entry()}};
+  $('takes').addEventListener('click',e=>{if(near(e,'#all3')){auto(3);location.hash='entry'}});$('auto').onclick=e=>{const b=near(e,'button');if(b)auto(+b.dataset.n)};$('kind').onclick=e=>{const b=near(e,'button');if(b){kind=b.dataset.k;entry()}};
   for(const i of['stake','pay0','pay1','pay2'])$(i).oninput=entry;$('save').onclick=saveEntry;$('q').oninput=find;
   $('rec').onclick=e=>{const b=near(e,'[data-del]');if(!b)return;if(b.dataset.sure){saved.splice(+b.dataset.del,1);store.set('eb-entries',saved);record()}else{b.dataset.sure=1;b.textContent='Tap again to delete'}};
   $('rec').onchange=e=>{const i=e.target.dataset.paid;if(i!=null){const v=parseFloat(e.target.value);saved[i].paid=v>=0?v:null;store.set('eb-entries',saved);record()}};

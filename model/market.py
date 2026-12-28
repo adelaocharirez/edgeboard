@@ -29,7 +29,7 @@ SHARE = 0.0                  # the model's say in the final number
 RULE = "gap"                 # picks made this way are scored apart from the older ones
 MIN_BOOKS = 3                # books needed before their number counts
 CAP = 1.0                    # at a 0.20 share the model moves the books' number by 5 points at most
-TAKE = .545                  # what each leg of a standard 3-pick Power Play (6x) needs
+TAKE = .5503                 # what each leg of a standard 3-pick Power Play (6x) needs
 MIN_GRADED = 150             # props graded before the share is allowed to move
 OVERLAP = 3.0                # one player's props move together, so 3 graded props count as about 1
 STAT_IX = {"pts": 1, "reb": 2, "ast": 3, "fg3m": 4}
@@ -50,6 +50,12 @@ def model_probs(mu, line, kt, iso):
     o, u = raw(mu, line, kt)
     cal = lambda v: float(np.interp(v, iso["x"], iso["y"]))
     return cal(o), 1 - cal(1 - u)
+
+
+def no_push(over, under):
+    """Chance of each side when the line isn't hit exactly. A push drops the leg, so it isn't a loss."""
+    t = max(over + under, 1e-9)
+    return over / t, under / t
 
 
 def implied_mean(line, fair_over, kt):
@@ -92,10 +98,12 @@ def read_ledger():
 
 
 def locked(L, slate, games):
-    """Picks already ranked today in games that have started. Those stay picks, win or lose."""
+    """Picks already ranked today in games that have started. Those stay picks, win or lose,
+    and keep their numbers. Returns (player, rank) pairs."""
     if L.empty:
         return []
-    return [int(x) for x in L[(L.slate == slate) & (L["rank"] > 0) & ~L.g.isin(games)].id]
+    x = L[(L.slate == slate) & (L["rank"] > 0) & ~L.g.isin(games)]
+    return [(int(i), int(k)) for i, k in zip(x.id, x["rank"])]
 
 
 def pick_order(r):
@@ -117,17 +125,21 @@ def rank_props(rows, already=()):
     """The picks exactly as the site shows them: players on the roster only, standard PrizePicks lines
     only (nothing else can be bet at the standard payout), best side of each prop, one per player."""
     pool = [r for r in rows if r.get("fav") and r["src"] == "PrizePicks" and not r.get("alt") and r.get("books", 0) >= MIN_BOOKS]
-    seen, n = set(already), len(already)
+    seen, best = {i for i, _ in already}, []
+    free = [k for k in range(1, 11) if k not in {k for _, k in already}]
     for r in rows:
         r["rank"] = 0
     for r in sorted(pool, key=pick_order):
-        if r["id"] in seen:
-            continue
-        if n >= 10:
-            break
-        seen.add(r["id"])
-        n += 1
-        r["rank"] = n
+        if r["id"] not in seen:
+            seen.add(r["id"])
+            best.append(r)
+    # an entry needs two teams, so the third pick can't be a third teammate
+    if len(best) > 3 and len({r["team"] for r in best[:3]}) == 1:
+        other = next((i for i, r in enumerate(best) if r["team"] != best[0]["team"]), None)
+        if other is not None:
+            best.insert(2, best.pop(other))
+    for r, k in zip(best, free):
+        r["rank"] = k
     return rows
 
 
@@ -137,7 +149,13 @@ def log_props(rows):
         return
     old, new = read_ledger(), pd.DataFrame(rows).reindex(columns=COLS)
     if len(old):
-        old = old[~(old.g.isin(set(new.g)) & old.result.isna())]
+        gone = old.g.isin(set(new.g)) & old.result.isna()
+        kept = {(r.g, int(r.id), r.s): (r.close, r.close_at) for r in old[gone & old.close.notna()].itertuples()}
+        for i, r in enumerate(new[["g", "id", "s"]].itertuples(index=False)):   # don't lose closing lines on a reload
+            if (r.g, int(r.id), r.s) in kept:
+                new["close_at"] = new["close_at"].astype(object)
+                new.loc[i, "close"], new.loc[i, "close_at"] = kept[(r.g, int(r.id), r.s)]
+        old = old[~gone]
     LEDGER.parent.mkdir(exist_ok=True)
     out = pd.concat([old, new], ignore_index=True) if len(old) else new
     out.to_csv(LEDGER, index=False)
@@ -188,18 +206,20 @@ def record(L, w):
     if d.empty:
         return out
     d["side"] = np.where(d.p_over >= d.p_under, "over", "under")
-    d["p"] = d[["p_over", "p_under"]].max(axis=1)
+    d["p"] = d[["p_over", "p_under"]].max(axis=1) / (d.p_over + d.p_under)
     d["hit"] = (d.side == d.result).astype(int)
     out["graded"] = int(len(d))
     out["close"] = closing(L)
     top = d[(d["rank"] > 0) & (d.rule == RULE)]
     past = d[(d["rank"] > 0) & (d.rule != RULE)]
+    trio = [x.sort_values("rank").head(3) for _, x in top.groupby("slate")]
+    out["three"] = [dict(d=x.slate.iloc[0], hit=int(x.hit.sum()), n=len(x)) for x in trio][-60:]
     out["before"] = dict(hit=int(past.hit.sum()), n=int(len(past)))
     tally = lambda x: dict(hit=int(x.hit.sum()), n=int(len(x)), exp=round(float(x.p.sum()), 1))
     out["take"], out["all"] = tally(top[top.p >= TAKE]), tally(top)
     out["days"] = [dict(d=k, hit=int(x.hit.sum()), n=int(len(x)), exp=round(float(x.p.sum()), 1)) for k, x in top.groupby("slate")][-60:]
     for lo, hi, nm in ((.5, .525, "50 to 52%"), (.525, .55, "53 to 55%"), (.55, .577, "55 to 58%"), (.577, 1.01, "58% and up")):
-        x = d[(d.p >= lo) & (d.p < hi)]
+        x = d[(d.p >= lo) & (d.p < hi) & (d.src == "PrizePicks")]      # only props he could have played
         if len(x):
             out["buckets"].append(dict(b=nm, n=int(len(x)), hit=round(float(x.hit.mean()), 3), said=round(float(x.p.mean()), 3)))
     m = d[d.p_mkt.notna()]
